@@ -7,6 +7,9 @@ import { setupFloatingContainer } from './floatingContainer.js';
 import { attachShellNews } from './news/shellIndicator.js';
 import { ARCHIVE_URL } from './news/newsCards.js';
 import { track } from './analytics.js';
+import '../profiles/profileStore.js';
+
+const { ClioProfiles } = globalThis;
 
 // Guard against "Extension context invalidated" errors that occur when the
 // extension is reloaded while a content script is still alive on the page.
@@ -183,8 +186,7 @@ function buildActionsSection(actionsSection, onChange) {
   actionsSection.innerHTML = '';
   ['RestartApp', 'FlushRedisDB'].forEach(name => actionsSection.appendChild(createActionItem(name, null)));
 
-  chrome.storage.sync.get({ lastLoginProfiles: {}, userProfiles: [] }, data => {
-    const err = getLastError();
+  ClioProfiles.load({ lastLoginProfiles: {} }, (data, err) => {
     if (err) {
       console.error('[Clio Satellite] Failed to load profiles:', err.message);
       return;
@@ -255,22 +257,12 @@ function createActionItem(name, lastUser) {
   menuItem.addEventListener('click', () => {
     track('menu_click', { menu: 'actions', item: name });
     if (name === 'EnableAutologin') {
-      chrome.storage.sync.get({ userProfiles: [], lastLoginProfiles: {} }, ds => {
-        const err = getLastError();
-        if (err) {
-          console.error('[Clio Satellite] Failed to load profiles for autologin:', err.message);
-          return;
-        }
-        const profiles = ds.userProfiles.map(p =>
-          p.username === lastUser ? { ...p, autologin: true } : p
-        );
-        chrome.storage.sync.set({ userProfiles: profiles }, () => {
-          const err = getLastError();
-          if (err) {
-            console.error('[Clio Satellite] Failed to save autologin setting:', err.message);
-          }
-        });
-      });
+      ClioProfiles.update(
+        profiles => profiles.map(p => (p.username === lastUser ? { ...p, autologin: true } : p)),
+        err => {
+          if (err) console.error('[Clio Satellite] Failed to save autologin setting:', err.message);
+        },
+      );
     } else if (name === 'DisableAutologin') {
       safeSendMessage({ action: 'disableAutologin' });
     } else {

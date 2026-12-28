@@ -5,6 +5,7 @@
 - Automatically remember and select the last-used profile per site.
 - Enable **autologin** for any profile to log in instantly when you visit your Creatio login page.
 - Quickly log in from the dropdown selector with a single click.
+- Get a warning after login when a saved password is weak or expired, and replace it with a strong one in one click.
 - Reset or delete all profiles back to defaults in one action.
 - Access **Shell page tools**:
   - Navigation scripts (Features, Lookups, Process Log, etc.)

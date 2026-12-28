@@ -63,8 +63,64 @@
           </button>
         </div>
 
+        <div class="password-summary" id="password-summary" hidden>
+          <span id="password-summary-text" aria-live="polite"></span>
+          <button type="button" id="password-summary-filter" class="btn btn--outlined btn--sm">Show only these</button>
+        </div>
         <ul id="user-list" class="profile-list" aria-live="polite" aria-label="Saved profiles"></ul>
         <p id="profile-search-empty" class="search-empty" style="display:none">No profiles match your search.</p>
+      </div>
+
+      <!-- Password safety -->
+      <div class="card" id="password-card">
+        <div class="card__toolbar">
+          <span class="card__section-title">Password safety</span>
+        </div>
+        <div class="news-settings">
+          <label class="checkbox">
+            <input type="checkbox" id="password-check-enabled">
+            <span class="checkbox__label">Check passwords after login</span>
+          </label>
+          <p class="news-settings__note">Shows a panel in Creatio and alerts in the profile list when a password is weak or has expired.</p>
+          <fieldset class="password-details" id="password-details">
+            <div class="password-details__row">
+              <div>
+                <label class="field__label" for="password-max-age">Passwords expire after</label>
+                <select class="field__input" id="password-max-age">
+                  <option value="30">30 days</option>
+                  <option value="60">60 days</option>
+                  <option value="90">90 days</option>
+                  <option value="180">180 days</option>
+                  <option value="0">Never</option>
+                </select>
+              </div>
+              <div>
+                <label class="field__label" for="password-length">Length of new passwords</label>
+                <select class="field__input" id="password-length">
+                  <option value="16">16 characters</option>
+                  <option value="20">20 characters</option>
+                  <option value="24">24 characters</option>
+                  <option value="32">32 characters</option>
+                </select>
+              </div>
+            </div>
+            <label class="checkbox">
+              <input type="checkbox" id="password-skip-local">
+              <span class="checkbox__label">Skip local sites</span>
+            </label>
+            <p class="news-settings__note">localhost, 127.0.0.1, *.localhost, *.local, names without a dot and private network addresses such as 192.168.x.x</p>
+            <form id="password-skip-form">
+              <label class="field__label" for="password-skip-site">Also skip these sites</label>
+              <div class="field__row">
+                <input class="field__input" type="text" id="password-skip-site" placeholder="dev.example.com" autocomplete="off" spellcheck="false" aria-describedby="password-skip-error">
+                <button type="submit" class="btn btn--outlined">Add site</button>
+              </div>
+              <p class="skip-sites__error" id="password-skip-error" role="alert" hidden>Enter a site address, for example dev.example.com</p>
+            </form>
+            <ul class="skip-sites" id="password-skip-list" aria-label="Skipped sites"></ul>
+          </fieldset>
+          <p class="news-settings__note">Passwords are checked on this computer. A new password is sent only to your Creatio site and saved in your profiles, which Chrome syncs between your devices.</p>
+        </div>
       </div>
 
       <!-- Developer news -->
@@ -277,6 +333,8 @@
     </div>
   </div>
 
+  <script src="profiles/profileStore.js"></script>
+  <script src="profiles/passwordRules.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

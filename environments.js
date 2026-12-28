@@ -255,10 +255,7 @@ function renderEnvironments(data) {
 }
 
 function loadEnvironments() {
-  chrome.storage.sync.get(
-    { lastLoginProfiles: {}, userProfiles: [], favoriteEnvironments: [] },
-    renderEnvironments
-  );
+  ClioProfiles.load({ lastLoginProfiles: {}, favoriteEnvironments: [] }, renderEnvironments);
 }
 
 // ── Search / filter ────────────────────────────────────────

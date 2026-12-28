@@ -114,6 +114,25 @@ function loginWithSelectedProfile(trigger) {
   }, LOGIN_RESULT_CHECK_MS);
 }
 
+// Only the profile's identity is stored, in chrome.storage.local, never the password. Credentials that
+// belong to no saved profile remove the mark, because then there is no profile to check or update.
+function rememberProfileLogin(profileSelect, username, password) {
+  const key = `passwordLogin:${window.location.origin}`;
+  const matches = option => option && option.dataset.username === username && option.dataset.password === password;
+  const selected = profileSelect.options[profileSelect.selectedIndex];
+  const option = username && password
+    ? (matches(selected) ? selected : [...profileSelect.options].find(matches))
+    : null;
+  try {
+    if (!option) {
+      chrome.storage.local.remove([key]);
+      return;
+    }
+    const { url, alias } = option.dataset;
+    chrome.storage.local.set({ [key]: { username, url, alias, time: Date.now() } });
+  } catch { /* extension reloaded: no panel after this login */ }
+}
+
 function registerLoginEvents(loginCaption) {
   loginCaption.addEventListener('click', (event) => {
     loginWithSelectedProfile(event.isTrusted ? 'button' : 'autologin');

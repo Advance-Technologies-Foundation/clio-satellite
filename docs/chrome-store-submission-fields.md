@@ -24,7 +24,7 @@ Creatio is a self-hosted platform: every customer runs it on their own domain, s
 The extension does not use remote code. All scripts are included in the extension package and execute locally. The developer news feed is plain JSON data and images; it is rendered as text and never executed. Usage statistics are sent with plain HTTP requests (Google Analytics Measurement Protocol); no analytics script is loaded.
 
 ### Data Usage (Privacy practices)
-- **Authentication information** — Creatio user names and passwords saved in profiles. Stored in Chrome storage and synced only through the user's own Chrome sync; never sent to the extension developers or any third party.
+- **Authentication information** — Creatio user names and passwords saved in profiles. Stored in Chrome storage and synced only through the user's own Chrome sync; never sent to the extension developers or any third party. When the user asks to replace a weak or expired password, the current and the new password are sent only to the user's own Creatio site.
 - **User activity** — anonymous usage events (menu opened, menu item clicked, news opened, news link clicked, news feature toggled) sent to Google Analytics 4 with the menu item name or news id, `login`/`shell`, the extension version and a random identifier. No site addresses, user names, profile names or page contents. On by default; can be turned off in Options ("Send anonymous usage statistics").
 - Certifications: data is not sold to third parties, not used or transferred for purposes unrelated to the extension's single purpose, and not used to determine creditworthiness or for lending purposes.
 

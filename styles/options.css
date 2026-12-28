@@ -6,6 +6,11 @@
   --c-danger-hover:     #b3261e;
   --c-danger-subtle:    rgba(217,48,37,.12);
 
+  /* Password alerts: the default Creatio accent palette */
+  --c-alert-bg:         #ffece7;
+  --c-alert-fg:         #550b00;
+  --c-alert-icon:       #d42d00;
+
   --c-bg:               #f0f4f9;
   --c-surface:          #ffffff;
   --c-surface-2:        #f8f9fa;
@@ -34,6 +39,9 @@
 /* System preference */
 @media (prefers-color-scheme: dark) {
   html:not([data-theme="light"]) {
+    --c-alert-bg:         #4a1a10;
+    --c-alert-fg:         #ffd9cf;
+    --c-alert-icon:       #ff8a66;
     --c-bg:               #131314;
     --c-surface:          #1f1f1f;
     --c-surface-2:        #2a2a2b;
@@ -58,6 +66,9 @@
 
 /* Explicit dark */
 html[data-theme="dark"] {
+  --c-alert-bg:         #4a1a10;
+  --c-alert-fg:         #ffd9cf;
+  --c-alert-icon:       #ff8a66;
   --c-bg:               #131314;
   --c-surface:          #1f1f1f;
   --c-surface-2:        #2a2a2b;
@@ -301,6 +312,54 @@ html[data-theme="system"] .theme-switcher__btn[data-theme-value="system"] {
   text-overflow: ellipsis;
   margin-top: 2px;
 }
+
+/* ── Password safety ────────────────────────────────────── */
+.password-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  background: var(--c-alert-bg);
+  color: var(--c-alert-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+.password-summary[hidden] { display: none; }
+.password-summary .btn { background: var(--c-surface); white-space: nowrap; }
+
+.profile-item__alerts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.password-alert {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--c-alert-bg);
+  color: var(--c-alert-fg);
+  font-size: 12px;
+  font-weight: 500;
+}
+.password-alert svg { flex: none; color: var(--c-alert-icon); }
+.profile-item__open-site { text-decoration: none; }
+
+.password-details { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.password-details:disabled { opacity: .5; }
+.password-details__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.skip-sites { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.skip-sites:empty { display: none; }
+.skip-sites__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-md);
+  background: var(--c-surface-2);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.skip-sites__error { margin: 6px 0 0; font-size: 12px; color: var(--c-danger); }
 
 /* ── Login history card ─────────────────────────────────── */
 .card__section-title {

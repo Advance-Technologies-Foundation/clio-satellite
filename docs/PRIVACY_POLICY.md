@@ -1,6 +1,6 @@
 # Privacy Policy for Clio Satellite Extension
 
-**Last updated: October 9, 2026**
+**Last updated: December 28, 2026**
 
 ## Introduction
 
@@ -38,6 +38,14 @@ The Extension shows short news about clio and Creatio developer tools on the Cre
 - Usage statistics are on by default. You can turn them off in the Extension options (Usage statistics); while they are off, nothing is sent.
 - Google processes these events under the [Google Privacy Policy](https://policies.google.com/privacy). We use them only to improve the Extension and do not share them with anyone else.
 
+## Password Safety
+
+- After you log in to Creatio with a saved profile, the Extension checks on your computer whether the password is weak or older than the term set in the options. The same check marks profiles in the options list. The result is not sent anywhere.
+- Only when you press the button that changes the password, the Extension generates a new one and sends it together with the current password to the Creatio site you are logged in to, and to no other address. If the site does not confirm the change, the Extension may try to log in to the same site to find out which password works.
+- The new password and the date of the change are saved in your profile. Until the change is confirmed, both passwords are kept there.
+- Which profile was used for the last login (user name, site address, display alias and time, never the password) is kept in this browser's local extension storage until you close the panel or the check finds nothing.
+- The check is on by default. You can turn it off, or skip chosen sites, in the Extension options (Password safety).
+
 ## How We Use Information
 
 The collected information is used solely to:
@@ -45,6 +53,7 @@ The collected information is used solely to:
 - Enable quick switching between different user profiles
 - Remember your preferences for each site you visit
 - Enable autologin functionality when enabled
+- Warn you about weak or old passwords and replace them when you ask for it
 
 ## Data Sharing and Disclosure
 
@@ -52,7 +61,7 @@ We do not share, sell, rent, or trade your information with any third parties. A
 
 ## Data Security
 
-All credentials and settings are stored with Chrome's storage API in your browser and, when Chrome sync is on, synced by Chrome through your Google account. The Extension itself never sends credentials, site addresses or profiles over the internet. The only outgoing requests the Extension makes are the developer news downloads and the anonymous usage events described above.
+All credentials and settings are stored with Chrome's storage API in your browser and, when Chrome sync is on, synced by Chrome through your Google account. The Extension never sends credentials, site addresses or profiles to its developers or to any third party. Credentials go only to your own Creatio site: when you log in and when you change a password (see Password Safety). The only other outgoing requests the Extension makes are the developer news downloads and the anonymous usage events described above.
 
 ## Changes To This Privacy Policy
 

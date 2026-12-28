@@ -52,7 +52,7 @@ describe('Extension packaging', () => {
     const workflow = readFile('.github/workflows/release.yml');
     const excluded = [...workflow.matchAll(/-x "([^"]+)"/g)].map(m => m[1]);
     const imported = [...background.matchAll(/importScripts\(['"]([^'"]+)['"]\)/g)].map(m => m[1]);
-    expect(imported).toEqual(expect.arrayContaining(['news/newsFetcher.js', 'analytics/config.js', 'analytics/analytics.js']));
+    expect(imported).toEqual(expect.arrayContaining(['news/newsFetcher.js', 'analytics/config.js', 'analytics/analytics.js', 'profiles/profileStore.js']));
     for (const file of imported) {
       expect(existsSync(resolve(ROOT, file)), `${file} is imported but does not exist`).toBe(true);
       const dir = file.split('/')[0] + '/*';
@@ -72,5 +72,16 @@ describe('Extension packaging', () => {
     for (const script of manifest.content_scripts) {
       expect(script.css).toContain('styles/news.css');
     }
+  });
+
+  it('every content script, style and page script exists', () => {
+    const manifest = JSON.parse(readFile('manifest.json'));
+    // content.js is built from src/
+    const files = manifest.content_scripts.flatMap(s => [...s.js, ...s.css]).filter(f => f !== 'content.js');
+    for (const page of ['options.html', 'environments.html']) {
+      files.push(...[...readFile(page).matchAll(/<script src="([^"]+)"/g)].map(m => m[1]));
+    }
+    expect(files).toContain('profiles/profileStore.js');
+    for (const file of files) expect(existsSync(resolve(ROOT, file)), `${file} does not exist`).toBe(true);
   });
 });

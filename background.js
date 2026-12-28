@@ -25,6 +25,9 @@ const analytics = self.ClioAnalytics.createAnalytics({
     version: chrome.runtime.getManifest().version,
 });
 
+// Saved profiles, split over several sync items (see docs/architecture/profileStore.md)
+importScripts('profiles/profileStore.js');
+
 // Define default profile
 const defaultProfiles = [
     { username: 'Supervisor', password: 'Supervisor', alias: '' }
@@ -34,30 +37,13 @@ chrome.runtime.onInstalled.addListener(() => {
     console.log("Background script is running");
     
     // Initialize default profile if none exist
-    chrome.storage.sync.get({ userProfiles: [] }, (data) => {
-        let profiles = data.userProfiles;
-        
-        if (!profiles || profiles.length === 0) {
-            chrome.storage.sync.set({ userProfiles: defaultProfiles }, () => {
-                console.log('Default profiles initialized successfully.');
-            });
-        } else {
-            // Check if existing profiles need to be updated with alias field
-            let needsUpdate = false;
-            profiles = profiles.map(profile => {
-                if (!profile.hasOwnProperty('alias')) {
-                    profile.alias = '';
-                    needsUpdate = true;
-                }
-                return profile;
-            });
-            
-            if (needsUpdate) {
-                chrome.storage.sync.set({ userProfiles: profiles }, () => {
-                    console.log('Profiles updated with alias field.');
-                });
-            }
-        }
+    ClioProfiles.update(profiles => {
+        if (profiles.length === 0) return defaultProfiles;
+        // Profiles saved by old versions have no alias
+        if (profiles.every(profile => 'alias' in profile)) return null;
+        return profiles.map(profile => ({ alias: '', ...profile }));
+    }, error => {
+        if (error) console.error('Failed to initialize profiles:', error.message);
     });
     // Create context menu item under extension action for opening settings
     chrome.contextMenus.create({
@@ -84,7 +70,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return;
         }
         // Get storage and disable autologin
-        chrome.storage.sync.get({ userProfiles: [], lastLoginProfiles: {} }, (data) => {
+        ClioProfiles.load({ lastLoginProfiles: {} }, (data, loadError) => {
+            if (loadError) {
+                sendResponse({ success: false, error: loadError.message });
+                return;
+            }
             const lastMap = data.lastLoginProfiles;
             const rawEntry = lastMap[urlKey];
             const usernameToDisable = typeof rawEntry === 'string' ? rawEntry : rawEntry?.username;
@@ -98,7 +88,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 return profile;
             });
             // Save updates
-            chrome.storage.sync.set({ userProfiles: profiles, lastLoginProfiles: lastMap }, () => {
+            ClioProfiles.save(profiles, { lastLoginProfiles: lastMap }, (saveError) => {
+                if (saveError) {
+                    sendResponse({ success: false, error: saveError.message });
+                    return;
+                }
                 console.log(`Autologin disabled for ${usernameToDisable} on ${urlKey}`);
                 sendResponse({ success: true });
             });

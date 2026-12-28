@@ -62,7 +62,7 @@
     });
 
     // Get current profiles and add the new one
-    chrome.storage.sync.get({ userProfiles: [] }, (data) => {
+    ClioProfiles.load({}, (data) => {
       const profiles = data.userProfiles;
       const currentUrl = window.location.origin;
 
@@ -99,7 +99,7 @@
         addOption(profileSelect, '', 'No profiles for this URL');
       }
       
-      availableProfiles.forEach(profile => {
+      const addProfileOption = (profile, password, note = '') => {
         const option = document.createElement('option');
         option.value = profile.username;
 
@@ -107,14 +107,19 @@
         const displayText = profile.alias && profile.alias.trim() !== '' 
           ? `${profile.alias} (${profile.username})` 
           : profile.username;
-        option.textContent = displayText;
+        option.textContent = displayText + note;
         
         option.dataset.username = profile.username;
-        option.dataset.password = profile.password;
+        option.dataset.password = password;
         option.dataset.alias = profile.alias || '';
         option.dataset.url = profile.url || '';
         option.dataset.autologin = profile.autologin ? 'true' : 'false';
         profileSelect.appendChild(option);
+      };
+      availableProfiles.forEach(profile => {
+        addProfileOption(profile, profile.password);
+        // Creatio did not confirm a password change: either of the two may be the one that works
+        if (profile.pendingPassword) addProfileOption(profile, profile.pendingPassword, ', unconfirmed new password');
       });
 
       // Extension pages live in the same dropdown, below the profiles, instead of separate buttons
@@ -225,6 +230,14 @@
         chrome.storage.sync.set({ lastLoginProfiles: map });
       });
     });
+
+    // Tell the password panel (src/passwordPanel.js) which profile this login uses. Listens in the capture
+    // phase, before Creatio handles the event and possibly clears the fields.
+    const markLogin = () => rememberProfileLogin(profileSelect, usernameField.value, passwordField.value);
+    loginButton.addEventListener('click', markLogin, true);
+    [usernameField, passwordField].forEach(field => field.addEventListener('keydown', event => {
+      if (event.key === 'Enter') markLogin();
+    }, true));
 
     registerLoginEvents(loginCaption);
 

@@ -2551,7 +2551,90 @@
     return render();
   }
 
+  // profiles/profileStore.js
+  (function(root) {
+    const FIRST_KEY = "userProfiles";
+    const MAX_ITEMS = 10;
+    const MAX_ITEM_BYTES = 8e3;
+    const KEYS = Array.from({ length: MAX_ITEMS }, (_, i) => i === 0 ? FIRST_KEY : `${FIRST_KEY}_${i + 1}`);
+    const lastError = () => root.chrome.runtime && root.chrome.runtime.lastError || null;
+    function byteSize(value) {
+      return new TextEncoder().encode(JSON.stringify(value).replace(/</g, "\\u003C")).length;
+    }
+    function split(profiles) {
+      const items = [[]];
+      let size = 2;
+      profiles.forEach((profile) => {
+        const bytes = byteSize(profile) + 1;
+        if (size + bytes > MAX_ITEM_BYTES && items[items.length - 1].length > 0) {
+          items.push([]);
+          size = 2;
+        }
+        items[items.length - 1].push(profile);
+        size += bytes;
+      });
+      return items;
+    }
+    function load(otherDefaults, callback) {
+      const defaults = { ...otherDefaults };
+      KEYS.forEach((key) => {
+        defaults[key] = [];
+      });
+      root.chrome.storage.sync.get(defaults, (data) => {
+        const error = lastError();
+        if (error || !data) {
+          callback({ ...otherDefaults, userProfiles: [] }, error || new Error("Profiles are not available"));
+          return;
+        }
+        const result = {};
+        Object.keys(otherDefaults).forEach((key) => {
+          result[key] = data[key];
+        });
+        result.userProfiles = KEYS.flatMap((key) => Array.isArray(data[key]) ? data[key] : []);
+        callback(result, null);
+      });
+    }
+    function save(profiles, otherValues, callback = () => {
+    }) {
+      const items = split(profiles);
+      if (items.length > MAX_ITEMS) {
+        callback(new Error("Too many profiles for Chrome sync storage"));
+        return;
+      }
+      root.chrome.storage.sync.get(Object.fromEntries(KEYS.map((key) => [key, []])), (current) => {
+        const readError = lastError();
+        if (readError) {
+          callback(readError);
+          return;
+        }
+        const values = { ...otherValues };
+        KEYS.forEach((key, i) => {
+          if (i < items.length) values[key] = items[i];
+          else if (current[key] && current[key].length) values[key] = [];
+        });
+        root.chrome.storage.sync.set(values, () => callback(lastError()));
+      });
+    }
+    function update2(change, callback = () => {
+    }) {
+      load({}, (data, error) => {
+        if (error) {
+          callback(error);
+          return;
+        }
+        const next = change(data.userProfiles);
+        if (!next) {
+          callback(null, false);
+          return;
+        }
+        save(next, {}, (saveError) => callback(saveError, !saveError));
+      });
+    }
+    root.ClioProfiles = { load, save, update: update2, split, KEYS, MAX_ITEM_BYTES };
+  })(globalThis);
+
   // src/menuBuilder.js
+  var { ClioProfiles } = globalThis;
   function safeSendMessage(message) {
     try {
       if (!chrome.runtime?.id) return;
@@ -2597,12 +2680,12 @@
     menuItem.setAttribute("aria-disabled", "false");
     menuItem.setAttribute("role", "menuitem");
     menuItem.setAttribute("tabindex", "0");
-    const button = document.createElement("button");
-    button.setAttribute("mat-flat-button", "");
-    button.className = "crt-menu-item mat-flat-button";
-    button.setAttribute("data-item-marker", scriptName);
-    button.setAttribute("aria-haspopup", "false");
-    button.setAttribute("aria-expanded", "false");
+    const button2 = document.createElement("button");
+    button2.setAttribute("mat-flat-button", "");
+    button2.className = "crt-menu-item mat-flat-button";
+    button2.setAttribute("data-item-marker", scriptName);
+    button2.setAttribute("aria-haspopup", "false");
+    button2.setAttribute("aria-expanded", "false");
     const matIcon = document.createElement("mat-icon");
     matIcon.setAttribute("role", "img");
     matIcon.className = "mat-icon notranslate mat-icon-no-color ng-star-inserted";
@@ -2614,9 +2697,9 @@
     caption.className = "caption";
     caption.setAttribute("crttextoverflowtitle", "");
     caption.textContent = " " + (SCRIPT_LABELS[scriptName] || scriptName.replace(/_/g, " "));
-    button.appendChild(matIcon);
-    button.appendChild(caption);
-    menuItem.appendChild(button);
+    button2.appendChild(matIcon);
+    button2.appendChild(caption);
+    menuItem.appendChild(button2);
     return menuItem;
   }
   var NEWS_ARCHIVE_ICON = '<svg width="100%" height="100%" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.2C6.6 3 4.6 2.6 1.75 2.75v9.5C4.6 12.1 6.6 12.5 8 13.7c1.4-1.2 3.4-1.6 6.25-1.45v-9.5C11.4 2.6 9.4 3 8 4.2z"/><path d="M8 4.2v9.5" stroke="var(--csl-icon-accent, #ff5722)"/></svg>';
@@ -2685,8 +2768,7 @@
   function buildActionsSection(actionsSection, onChange) {
     actionsSection.innerHTML = "";
     ["RestartApp", "FlushRedisDB"].forEach((name) => actionsSection.appendChild(createActionItem(name, null)));
-    chrome.storage.sync.get({ lastLoginProfiles: {}, userProfiles: [] }, (data) => {
-      const err = getLastError();
+    ClioProfiles.load({ lastLoginProfiles: {} }, (data, err) => {
       if (err) {
         console.error("[Clio Satellite] Failed to load profiles:", err.message);
         return;
@@ -2743,22 +2825,12 @@
     menuItem.addEventListener("click", () => {
       track("menu_click", { menu: "actions", item: name });
       if (name === "EnableAutologin") {
-        chrome.storage.sync.get({ userProfiles: [], lastLoginProfiles: {} }, (ds) => {
-          const err = getLastError();
-          if (err) {
-            console.error("[Clio Satellite] Failed to load profiles for autologin:", err.message);
-            return;
+        ClioProfiles.update(
+          (profiles) => profiles.map((p) => p.username === lastUser ? { ...p, autologin: true } : p),
+          (err) => {
+            if (err) console.error("[Clio Satellite] Failed to save autologin setting:", err.message);
           }
-          const profiles = ds.userProfiles.map(
-            (p) => p.username === lastUser ? { ...p, autologin: true } : p
-          );
-          chrome.storage.sync.set({ userProfiles: profiles }, () => {
-            const err2 = getLastError();
-            if (err2) {
-              console.error("[Clio Satellite] Failed to save autologin setting:", err2.message);
-            }
-          });
-        });
+        );
       } else if (name === "DisableAutologin") {
         safeSendMessage({ action: "disableAutologin" });
       } else {
@@ -3126,11 +3198,505 @@
     setInterval(render2, RERENDER_MS2);
   }
 
+  // profiles/passwordRules.js
+  (function(root) {
+    const SETTINGS_KEY = "passwordSafety";
+    const DEFAULTS = Object.freeze({ enabled: true, maxAgeDays: 90, length: 20, skipLocal: true, skipSites: [] });
+    const AGE_OPTIONS = [30, 60, 90, 180, 0];
+    const LENGTH_OPTIONS = [16, 20, 24, 32];
+    const DAY_MS = 24 * 60 * 60 * 1e3;
+    const MIN_LENGTH = 12;
+    const COMMON = new Set("supervisor admin administrator root user guest test tester demo creatio bpmonline terrasoft sysadmin system password passw0rd p@ssw0rd p@ssword pass passwd secret changeme default welcome login master manager letmein qwerty qwertyuiop qwerty123 asdfgh asdfghjkl zxcvbn zxcvbnm 1q2w3e4r 1q2w3e4r5t 1qaz2wsx qazwsx abc123 abcdef abcd1234 a1b2c3d4 iloveyou dragon monkey football baseball sunshine princess shadow superman batman trustno1 michael jordan hunter killer freedom whatever starwars computer internet summer winter spring autumn monday january company office server database postgres oracle".split(" "));
+    function normalizeSettings(raw) {
+      const s = raw && typeof raw === "object" ? raw : {};
+      return {
+        enabled: s.enabled !== false,
+        maxAgeDays: AGE_OPTIONS.includes(s.maxAgeDays) ? s.maxAgeDays : DEFAULTS.maxAgeDays,
+        length: LENGTH_OPTIONS.includes(s.length) ? s.length : DEFAULTS.length,
+        skipLocal: s.skipLocal !== false,
+        skipSites: Array.isArray(s.skipSites) ? s.skipSites.filter((x) => typeof x === "string") : []
+      };
+    }
+    function normalizeSite(text) {
+      const value = String(text || "").trim();
+      if (!value) return "";
+      try {
+        const url = new URL(/^https?:\/\//i.test(value) ? value : `http://${value}`);
+        return url.host.toLowerCase();
+      } catch {
+        return "";
+      }
+    }
+    function isLocalHost(hostname) {
+      const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+      if (!host) return false;
+      if (host.includes(":")) return host === "::1" || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host);
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+        const [a, b] = host.split(".").map(Number);
+        return a === 127 || a === 10 || a === 192 && b === 168 || a === 172 && b >= 16 && b <= 31 || a === 169 && b === 254;
+      }
+      return !host.includes(".") || host.endsWith(".localhost") || host.endsWith(".local");
+    }
+    function isSkippedSite(url, settings) {
+      const site = normalizeSite(url);
+      if (!site) return false;
+      const { hostname } = new URL(`http://${site}`);
+      if (settings.skipLocal && isLocalHost(hostname)) return true;
+      return settings.skipSites.map(normalizeSite).some((skipped) => skipped && (skipped === site || skipped === hostname));
+    }
+    function weakness(password, username) {
+      const value = String(password || "");
+      const lower = value.toLowerCase();
+      const name = String(username || "").trim().toLowerCase();
+      if (COMMON.has(lower) || COMMON.has(lower.replace(/[^a-z]+$/, ""))) return "common";
+      if (name && (lower === name || name.length >= 4 && lower.includes(name))) return "username";
+      if (value.length < MIN_LENGTH) return "short";
+      const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length;
+      if (new Set(lower).size < 6 || kinds < 3 && value.length < 16) return "simple";
+      return null;
+    }
+    function ageDays(profile, now) {
+      const since = profile.passwordChangedAt;
+      return Number.isFinite(since) && since <= now ? Math.floor((now - since) / DAY_MS) : null;
+    }
+    function assess(profile, settings, url, now = Date.now()) {
+      const ok = { weak: null, expired: false, days: null };
+      if (!settings.enabled || isSkippedSite(url, settings)) return ok;
+      const days = ageDays(profile, now);
+      return {
+        weak: weakness(profile.password, profile.username),
+        expired: settings.maxAgeDays > 0 && days !== null && days >= settings.maxAgeDays,
+        days
+      };
+    }
+    const SETS = ["abcdefghijkmnopqrstuvwxyz", "ABCDEFGHJKLMNPQRSTUVWXYZ", "23456789", "!#%*+-=?@_"];
+    const MIN_PER_SET = 2;
+    function randomInt(max) {
+      const limit = Math.floor(256 / max) * max;
+      const buffer = new Uint8Array(1);
+      do {
+        root.crypto.getRandomValues(buffer);
+      } while (buffer[0] >= limit);
+      return buffer[0] % max;
+    }
+    const pick = (chars) => chars[randomInt(chars.length)];
+    function generatePassword(length, username = "") {
+      const all = SETS.join("");
+      for (; ; ) {
+        const chars = SETS.flatMap((set2) => Array.from({ length: MIN_PER_SET }, () => pick(set2)));
+        while (chars.length < length) chars.push(pick(all));
+        for (let i = chars.length - 1; i > 0; i--) {
+          const j = randomInt(i + 1);
+          [chars[i], chars[j]] = [chars[j], chars[i]];
+        }
+        const password = chars.join("");
+        if (!weakness(password, username)) return password;
+      }
+    }
+    root.ClioPasswords = {
+      SETTINGS_KEY,
+      DEFAULTS,
+      AGE_OPTIONS,
+      LENGTH_OPTIONS,
+      normalizeSettings,
+      normalizeSite,
+      isLocalHost,
+      isSkippedSite,
+      weakness,
+      ageDays,
+      assess,
+      generatePassword
+    };
+  })(globalThis);
+
+  // src/passwordChange.js
+  var { ClioProfiles: ClioProfiles2 } = globalThis;
+  var SHELL_PATH = /\/(?:0\/)?(?:shell|clientapp)(?:\/.*)?$/i;
+  var REQUEST_TIMEOUT_MS = 3e4;
+  function appBasePath(pathname) {
+    return pathname.replace(SHELL_PATH, "").replace(/\/$/, "");
+  }
+  var isCreatioShell = (pathname = window.location.pathname) => SHELL_PATH.test(pathname);
+  function siteUrl(location = window.location) {
+    return location.origin + appBasePath(location.pathname);
+  }
+  function csrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)BPMCSRF=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : "";
+  }
+  async function callAuthService(method, body) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const headers = { "Content-Type": "application/json", "ForceUseSession": "true" };
+      const token = csrfToken();
+      if (token) headers.BPMCSRF = token;
+      const response = await fetch(`${siteUrl()}/ServiceModel/AuthService.svc/${method}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers,
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+      if (!response.ok) return { http: response.status };
+      const answer = await response.json();
+      return answer && typeof answer.Code === "number" ? { code: answer.Code, message: messageOf(answer) } : {};
+    } catch {
+      return {};
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  function messageOf(answer) {
+    const text = answer.Message || answer.Exception && answer.Exception.Message || "";
+    return String(text).trim().slice(0, 300);
+  }
+  async function requestPasswordChange(username, current, next) {
+    const answer = await callAuthService("DoChangePasswordLogin", {
+      UserName: username,
+      UserPassword: current,
+      NewUserPassword: next,
+      ConfirmUserPassword: next
+    });
+    if (answer.code === 0) return { status: "changed" };
+    if (answer.code !== void 0) {
+      return { status: await passwordWorks(username, current) ? "refused" : "unknown", message: answer.message };
+    }
+    if (answer.http === 404 || answer.http === 405) {
+      return { status: "refused", message: "This Creatio version does not support changing the password this way." };
+    }
+    if (answer.http >= 400 && answer.http < 500) return { status: "refused", message: `Creatio answered with error ${answer.http}.` };
+    return { status: "unknown" };
+  }
+  async function passwordWorks(username, password) {
+    const answer = await callAuthService("Login", { UserName: username, UserPassword: password });
+    return answer.code === 0;
+  }
+  var hasUrl = (profile) => Boolean(profile.url && profile.url.trim());
+  var sameText = (a, b) => (a || "").trim() === (b || "").trim();
+  var plainUrl = (url) => (url || "").trim().replace(/^https?:\/\//i, "").replace(/\/$/, "").toLowerCase();
+  function isSameProfile(profile, ref) {
+    return profile.username === ref.username && sameText(profile.url, ref.url) && sameText(profile.alias, ref.alias);
+  }
+  var refOf = ({ username, url = "", alias = "" }) => ({ username, url, alias });
+  function update(change) {
+    return new Promise((resolve, reject) => {
+      ClioProfiles2.update(change, (error, written) => error ? reject(error) : resolve(written));
+    });
+  }
+  async function storePending(profile, next, site) {
+    let ref = refOf(profile);
+    const written = await update((profiles) => {
+      const source = profiles.find((p) => isSameProfile(p, profile) && p.password === profile.password);
+      if (!source) return null;
+      let target = source;
+      if (!hasUrl(source)) {
+        target = profiles.find((p) => p.username === source.username && plainUrl(p.url) === plainUrl(site));
+        if (target) {
+          target.password = source.password;
+        } else {
+          target = { ...source, url: site, createdForChange: true };
+          profiles.push(target);
+        }
+      }
+      target.pendingPassword = next;
+      ref = refOf(target);
+      return profiles;
+    });
+    if (!written) throw new Error("The profile was changed meanwhile");
+    return ref;
+  }
+  function settle(ref, apply) {
+    return update((profiles) => {
+      const target = profiles.find((p) => isSameProfile(p, ref) && p.pendingPassword);
+      if (!target) return null;
+      return apply(profiles, target);
+    });
+  }
+  function confirmPending(ref, now = Date.now()) {
+    return settle(ref, (profiles, target) => {
+      target.password = target.pendingPassword;
+      target.passwordChangedAt = now;
+      delete target.pendingPassword;
+      delete target.createdForChange;
+      return profiles;
+    });
+  }
+  function discardPending(ref) {
+    return settle(ref, (profiles, target) => {
+      if (target.createdForChange) return profiles.filter((p) => p !== target);
+      delete target.pendingPassword;
+      return profiles;
+    });
+  }
+  function startPasswordAge(ref, now = Date.now()) {
+    return update((profiles) => {
+      const target = profiles.find((p) => isSameProfile(p, ref));
+      if (!target || target.passwordChangedAt) return null;
+      target.passwordChangedAt = now;
+      return profiles;
+    });
+  }
+
+  // src/passwordPanel.js
+  var { ClioProfiles: ClioProfiles3, ClioPasswords } = globalThis;
+  var loginMarkKey = (origin) => `passwordLogin:${origin}`;
+  var LOGIN_MAX_AGE_MS = 15 * 60 * 1e3;
+  var PANEL_CLASS = "csl-password-panel";
+  var OPEN_CLASS = "csl-password-panel-open";
+  var MAX_LENGTH = 32;
+  var shield = (inner) => `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2.5l7 2.6v5.2c0 4.4-2.9 7.6-7 9.2-4.1-1.6-7-4.8-7-9.2V5.1z"/>${inner}</svg>`;
+  var ICONS = {
+    warning: shield('<path d="M11 7v4.5M11 14.6v.1"/>'),
+    clock: shield('<path d="M11 7.5V11l2.3 1.5"/>'),
+    done: shield('<path d="M8 11l2.2 2.2L14.2 9"/>')
+  };
+  var CLOSE_ICON = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>';
+  var WEAK_TEXT = {
+    common: "It is on the list of common passwords, so it is easy to guess.",
+    username: "It contains the user name, so it is easy to guess.",
+    short: "It is shorter than 12 characters.",
+    simple: "It has too few different characters."
+  };
+  function warningText(username, { weak, expired, days }, maxAgeDays) {
+    if (weak && expired) return { title: `The ${username} password is weak and has expired.`, text: `${WEAK_TEXT[weak]} It is ${days} days old.` };
+    if (weak) return { title: `Weak password for ${username}.`, text: WEAK_TEXT[weak] };
+    return { title: `The ${username} password has expired.`, text: `It is ${days} days old, and your limit is ${maxAgeDays} days.` };
+  }
+  var resizeObserver = null;
+  function setOffset(px) {
+    document.documentElement.style.setProperty("--csl-password-panel-height", `${px}px`);
+    window.dispatchEvent(new Event("resize"));
+  }
+  function removePanel() {
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    document.querySelector(`.${PANEL_CLASS}`)?.remove();
+    document.documentElement.classList.remove(OPEN_CLASS);
+    setOffset(0);
+  }
+  function button(label, kind, onClick) {
+    const el5 = document.createElement("button");
+    el5.type = "button";
+    el5.className = `csl-password-panel__btn csl-password-panel__btn--${kind}`;
+    el5.textContent = label;
+    el5.addEventListener("click", onClick);
+    return el5;
+  }
+  function showPanel({ tone, icon, title, text, actions = [], onClose }) {
+    let panel = document.querySelector(`.${PANEL_CLASS}`);
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.setAttribute("role", "status");
+      document.body.prepend(panel);
+    }
+    panel.className = `${PANEL_CLASS} ${PANEL_CLASS}--${tone}`;
+    const iconEl = document.createElement("span");
+    iconEl.className = "csl-password-panel__icon";
+    iconEl.innerHTML = ICONS[icon];
+    const message = document.createElement("div");
+    message.className = "csl-password-panel__text";
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    message.append(strong, ` ${text}`);
+    const row = document.createElement("div");
+    row.className = "csl-password-panel__actions";
+    row.append(...actions);
+    if (onClose) {
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "csl-password-panel__close";
+      close.setAttribute("aria-label", "Close until the next login");
+      close.title = "Close until the next login";
+      close.innerHTML = CLOSE_ICON;
+      close.addEventListener("click", onClose);
+      row.append(close);
+    }
+    panel.replaceChildren(iconEl, message, row);
+    document.documentElement.classList.add(OPEN_CLASS);
+    setOffset(panel.offsetHeight);
+    if (!resizeObserver && typeof ResizeObserver === "function") {
+      let height = panel.offsetHeight;
+      resizeObserver = new ResizeObserver(() => {
+        if (panel.offsetHeight === height) return;
+        height = panel.offsetHeight;
+        setOffset(height);
+      });
+      resizeObserver.observe(panel);
+    }
+  }
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.cssText = "position:fixed;top:0;opacity:0";
+      document.body.append(area);
+      area.select();
+      let copied = false;
+      try {
+        copied = document.execCommand("copy");
+      } catch {
+      }
+      area.remove();
+      return copied;
+    }
+  }
+  var loadData = () => new Promise((resolve, reject) => {
+    ClioProfiles3.load({ [ClioPasswords.SETTINGS_KEY]: {} }, (data, error) => error ? reject(error) : resolve(data));
+  });
+  var readMark = (key) => new Promise((resolve) => chrome.storage.local.get({ [key]: null }, (d) => resolve(d && d[key])));
+  var writeMark = (key, mark) => new Promise((resolve) => chrome.storage.local.set({ [key]: mark }, resolve));
+  var dropMark = (key) => chrome.storage.local.remove([key]);
+  async function initPasswordPanel(now = Date.now()) {
+    if (!isCreatioShell()) return;
+    const key = loginMarkKey(window.location.origin);
+    let mark = await readMark(key);
+    if (!mark) return;
+    if (!mark.seen && now - mark.time > LOGIN_MAX_AGE_MS) {
+      dropMark(key);
+      return;
+    }
+    const data = await loadData();
+    const settings = ClioPasswords.normalizeSettings(data[ClioPasswords.SETTINGS_KEY]);
+    const profile = data.userProfiles.find((p) => isSameProfile(p, mark));
+    const site = siteUrl();
+    if (!profile) {
+      dropMark(key);
+      return;
+    }
+    if (!mark.seen) {
+      mark = { ...mark, seen: true };
+      await writeMark(key, mark);
+    }
+    const close = () => {
+      dropMark(key);
+      removePanel();
+    };
+    if (profile.pendingPassword) {
+      showUnknown(profile, profile.password, profile.pendingPassword);
+      return;
+    }
+    if (settings.enabled && !profile.passwordChangedAt) await startPasswordAge(profile, now);
+    const verdict = ClioPasswords.assess(profile, settings, site, now);
+    if (!verdict.weak && !verdict.expired) {
+      dropMark(key);
+      return;
+    }
+    const { title, text } = warningText(profile.username, verdict, settings.maxAgeDays);
+    const shared = !(profile.url && profile.url.trim());
+    showPanel({
+      tone: "warning",
+      icon: verdict.weak ? "warning" : "clock",
+      title,
+      text: shared ? `${text} Only this site changes: it gets its own profile, the shared one stays the same.` : text,
+      actions: [button("Change to a strong password", "primary", () => change(settings.length))],
+      onClose: close
+    });
+    async function change(length) {
+      showPanel({ tone: "progress", icon: "clock", title: "Changing the password\u2026", text: "Keep this tab open. It takes a few seconds." });
+      const next = ClioPasswords.generatePassword(length, profile.username);
+      let ref;
+      try {
+        ref = await storePending(profile, next, site);
+      } catch (error) {
+        showPanel({
+          tone: "error",
+          icon: "warning",
+          title: "The password was not changed.",
+          text: `The new password could not be saved in your profile (${error.message}), so nothing was sent to Creatio.`,
+          onClose: close
+        });
+        return;
+      }
+      await writeMark(key, { ...mark, ...ref });
+      const result = await requestPasswordChange(profile.username, profile.password, next);
+      if (result.status === "unknown") {
+        showUnknown(ref, profile.password, next);
+        return;
+      }
+      try {
+        if (result.status === "changed") {
+          await confirmPending(ref);
+          showDone(next);
+          return;
+        }
+        await discardPending(ref);
+        await writeMark(key, mark);
+      } catch {
+        showUnknown(ref, profile.password, next);
+        return;
+      }
+      showRefused(result.message, length);
+    }
+    function showRefused(reason, length) {
+      const longer = Math.min(length + 8, MAX_LENGTH);
+      showPanel({
+        tone: "error",
+        icon: "warning",
+        title: "The password was not changed.",
+        text: `${reason ? `Creatio refused it: ${reason}` : "Creatio refused it."} Your current password still works.`,
+        actions: longer > length ? [button(`Try with ${longer} characters`, "primary", () => change(longer))] : [],
+        onClose: close
+      });
+    }
+    function showDone(next) {
+      dropMark(key);
+      const copy = button("Copy password", "secondary", async () => {
+        copy.textContent = await copyText(next) ? "Copied" : "Copy it in plugin settings";
+      });
+      showPanel({
+        tone: "success",
+        icon: "done",
+        title: `Password changed for ${profile.username}.`,
+        text: `Your Clio satellite profile is updated. Other people and integrations that use ${profile.username} need the new password.`,
+        actions: [copy],
+        onClose: removePanel
+      });
+    }
+    function showUnknown(ref, current, next, text2 = "Both passwords are kept in your profile until we know which one works.") {
+      showPanel({
+        tone: "error",
+        icon: "warning",
+        title: "Creatio did not confirm the change.",
+        text: text2,
+        actions: [button("Check which one works", "primary", async () => {
+          showPanel({ tone: "progress", icon: "clock", title: "Checking the passwords\u2026", text: "It takes a few seconds." });
+          try {
+            if (await passwordWorks(ref.username, next)) {
+              await confirmPending(ref);
+              showDone(next);
+              return;
+            }
+            if (await passwordWorks(ref.username, current)) {
+              await discardPending(ref);
+              dropMark(key);
+              showPanel({
+                tone: "error",
+                icon: "warning",
+                title: "The password was not changed.",
+                text: "Your current password still works.",
+                onClose: removePanel
+              });
+              return;
+            }
+          } catch {
+          }
+          showUnknown(ref, current, next, "Neither password could be checked now. Both are kept in your profile, try again later.");
+        })],
+        onClose: close
+      });
+    }
+  }
+
   // src/index.js
   var initialType = getCreatioPageType();
   if (initialType === "login") {
     initLoginNews().catch((error) => console.error("[Clio Satellite] Developer news failed:", error));
   } else {
+    initPasswordPanel().catch((error) => console.error("[Clio Satellite] Password panel failed:", error.message));
     setTimeout(() => checkCreatioPageAndCreateMenu(), 1e3);
     document.addEventListener("DOMContentLoaded", () => {
       debugLog("DOMContentLoaded");

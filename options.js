@@ -30,8 +30,12 @@ const confirmCloseBtn         = document.querySelector('.confirm-close');
 const closeBtn                = document.getElementById('close-btn');
 
 let currentDeleteIndexToDelete = -1;
+let currentDeleteProfile = null;
 let isBulkDelete = false;
 let currentEditIndex = -1;
+let currentEditProfile = null;
+let passwordSettings = ClioPasswords.normalizeSettings();
+let showOnlyAlerts = false;
 let isEditMode = false;
 
 // ── SVGs ─────────────────────────────────────────────────────────────────────
@@ -40,6 +44,8 @@ const SVG_PENCIL = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" 
 const SVG_TRASH  = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2 4h12M5 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1m2 0v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4h10z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const SVG_COPY   = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="5" y="1" width="9" height="11" rx="1.5" stroke="currentColor" stroke-width="1.5"/><rect x="2" y="4" width="9" height="11" rx="1.5" stroke="currentColor" stroke-width="1.5"/></svg>`;
 const SVG_CHECK  = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M2 8l4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+const SVG_ALERT  = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.75v4M8 11.2v.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
 // ── Focus trap ────────────────────────────────────────────────────────────────
 
@@ -77,7 +83,7 @@ function filterProfiles(query) {
   let visible = 0;
 
   userList.querySelectorAll('.profile-item').forEach(item => {
-    const matches = !q || item.dataset.searchText.includes(q);
+    const matches = (!q || item.dataset.searchText.includes(q)) && (!showOnlyAlerts || item.dataset.alerts === 'true');
     item.style.display = matches ? '' : 'none';
     if (matches) visible++;
   });
@@ -100,10 +106,57 @@ function copyToClipboard(text, btn) {
 
 // ── Profile list ─────────────────────────────────────────────────────────────
 
-function loadProfiles() {
-  userList.innerHTML = '';
+const WEAK_REASONS = {
+  common: 'It is on the list of common passwords',
+  username: 'It contains the user name',
+  short: 'It is shorter than 12 characters',
+  simple: 'It has too few different characters',
+};
 
-  chrome.storage.sync.get({ userProfiles: [] }, (data) => {
+// What the list shows next to a profile: [{ text, title }]
+function passwordAlerts(profile) {
+  const { weak, expired, days } = ClioPasswords.assess(profile, passwordSettings, profile.url || '');
+  const alerts = [];
+  if (weak) alerts.push({ text: 'Weak password', title: WEAK_REASONS[weak] });
+  if (expired) alerts.push({ text: `Expired, ${days} days old`, title: `The limit is ${passwordSettings.maxAgeDays} days` });
+  if (profile.pendingPassword) {
+    alerts.push({ text: 'New password not confirmed', title: 'Creatio did not confirm the last change. Log in to the site to check which password works.' });
+  }
+  return alerts;
+}
+
+function createAlertBadge({ text, title }) {
+  const badge = document.createElement('span');
+  badge.className = 'password-alert';
+  badge.title = title;
+  badge.innerHTML = SVG_ALERT;
+  badge.append(text);
+  return badge;
+}
+
+function renderAlertSummary(count, total) {
+  if (count === 0) showOnlyAlerts = false;
+  document.getElementById('password-summary').hidden = count === 0;
+  document.getElementById('password-summary-text').textContent =
+    `${count} of ${total} ${total === 1 ? 'profile needs' : 'profiles need'} a new password`;
+  document.getElementById('password-summary-filter').textContent = showOnlyAlerts ? 'Show all' : 'Show only these';
+}
+
+function webUrl(text) {
+  try {
+    const url = new URL(text);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function loadProfiles() {
+  ClioProfiles.load({ [ClioPasswords.SETTINGS_KEY]: {} }, (data) => {
+    passwordSettings = ClioPasswords.normalizeSettings(data[ClioPasswords.SETTINGS_KEY]);
+    // Cleared here, not before the read: two reloads at once would otherwise both append to the list
+    userList.innerHTML = '';
+    let withAlerts = 0;
     data.userProfiles.forEach((profile, index) => {
       const displayName = profile.alias && profile.alias.trim()
         ? `${profile.alias} (${profile.username})`
@@ -132,6 +185,16 @@ function loadProfiles() {
       info.appendChild(nameEl);
       info.appendChild(metaEl);
 
+      const alerts = passwordAlerts(profile);
+      if (alerts.length) {
+        withAlerts++;
+        li.dataset.alerts = 'true';
+        const alertsEl = document.createElement('div');
+        alertsEl.className = 'profile-item__alerts';
+        alertsEl.append(...alerts.map(createAlertBadge));
+        info.appendChild(alertsEl);
+      }
+
       const actions = document.createElement('div');
       actions.className = 'profile-item__actions';
 
@@ -151,8 +214,19 @@ function loadProfiles() {
       deleteButton.className = 'icon-btn delete-button';
       deleteButton.title = 'Delete';
       deleteButton.innerHTML = SVG_TRASH;
-      deleteButton.addEventListener('click', () => openConfirmModal(index));
+      deleteButton.addEventListener('click', () => openConfirmModal(index, profile));
 
+      const siteHref = alerts.length ? webUrl(profile.url) : '';
+      if (siteHref) {
+        const openSite = document.createElement('a');
+        openSite.className = 'btn btn--text btn--sm profile-item__open-site';
+        openSite.href = siteHref;
+        openSite.target = '_blank';
+        openSite.rel = 'noopener noreferrer';
+        openSite.title = 'The password can be changed on the site after login';
+        openSite.textContent = 'Open site';
+        actions.appendChild(openSite);
+      }
       actions.appendChild(copyUsernameBtn);
       actions.appendChild(editButton);
       actions.appendChild(deleteButton);
@@ -162,6 +236,7 @@ function loadProfiles() {
       userList.appendChild(li);
     });
 
+    renderAlertSummary(withAlerts, data.userProfiles.length);
     // Re-apply active search after list is rebuilt
     const searchInput = document.getElementById('profile-search');
     if (searchInput) filterProfiles(searchInput.value);
@@ -175,7 +250,7 @@ function loadHistory() {
   const historyList = document.getElementById('history-list');
   historyList.innerHTML = '';
 
-  chrome.storage.sync.get({ lastLoginProfiles: {}, userProfiles: [] }, (data) => {
+  ClioProfiles.load({ lastLoginProfiles: {} }, (data) => {
     const entries = Object.entries(data.lastLoginProfiles);
     if (entries.length === 0) {
       historyCard.style.display = 'none';
@@ -254,6 +329,7 @@ function openAddModal() {
 function openEditModal(profile, index) {
   isEditMode = true;
   currentEditIndex = index;
+  currentEditProfile = profile;
   modalTitle.textContent = 'Edit Profile';
   saveProfileBtn.textContent = 'Save Changes';
   profileUsernameInput.value = profile.username;
@@ -271,6 +347,7 @@ function closeProfileModal() {
   removeTrapProfile = null;
   profileModal.style.display = 'none';
   currentEditIndex = -1;
+  currentEditProfile = null;
   isEditMode = false;
   profileForm.reset();
   profilePasswordInput.type = 'password';
@@ -293,35 +370,50 @@ function handleProfileSubmit(event) {
     return;
   }
 
-  if (isEditMode) {
-    if (currentEditIndex === -1) return;
+  const fields = { username, alias, url, autologin };
+  const edited = currentEditProfile;
+  const index = currentEditIndex;
+  if (isEditMode && !edited) return;
 
-    chrome.storage.sync.get({ userProfiles: [] }, (data) => {
-      const profiles = data.userProfiles;
-      if (profiles[currentEditIndex]) {
-        profiles[currentEditIndex] = { username, password, alias, url, autologin };
-        chrome.storage.sync.set({ userProfiles: profiles }, () => {
-          closeProfileModal();
-          loadProfiles();
-        });
-      }
-    });
-  } else {
-    chrome.storage.sync.get({ userProfiles: [] }, (data) => {
-      const profiles = data.userProfiles;
-      profiles.push({ username, password, alias, url, autologin });
-      chrome.storage.sync.set({ userProfiles: profiles }, () => {
-        closeProfileModal();
-        loadProfiles();
-      });
-    });
-  }
+  ClioProfiles.update(profiles => {
+    if (!edited) return [...profiles, { ...fields, password }];
+    const position = findProfile(profiles, edited, index);
+    if (position === -1) return null;
+    const stored = profiles[position];
+    const next = { ...stored, ...fields };
+    // Only a password typed here replaces the stored one. The panel in Creatio may have changed it
+    // while this form was open, and the form would put the old one back.
+    if (password !== edited.password) {
+      next.password = password;
+      next.passwordChangedAt = Date.now();
+      delete next.pendingPassword;
+      delete next.createdForChange;
+    }
+    profiles[position] = next;
+    return profiles;
+  }, (error) => {
+    if (error) { showSaveError(error); return; }
+    closeProfileModal();
+    loadProfiles();
+  });
+}
+
+// The list may have changed since it was drawn, so the position alone does not identify a profile
+function findProfile(profiles, wanted, index) {
+  const same = p => p && p.username === wanted.username
+    && (p.alias || '') === (wanted.alias || '') && (p.url || '') === (wanted.url || '');
+  return same(profiles[index]) ? index : profiles.findIndex(same);
+}
+
+function showSaveError(error) {
+  alert(`The profiles could not be saved: ${error.message}`);
 }
 
 // ── Confirm modal ────────────────────────────────────────────────────────────
 
-function openConfirmModal(index) {
+function openConfirmModal(index, profile) {
   currentDeleteIndexToDelete = index;
+  currentDeleteProfile = profile;
   confirmModal.style.display = 'block';
   confirmDeleteBtn.focus();
   removeTrapConfirm = trapFocus(confirmModal.querySelector('.dialog'), closeConfirmModal);
@@ -338,23 +430,19 @@ function closeConfirmModal() {
 }
 
 confirmDeleteBtn.addEventListener('click', () => {
-  if (isBulkDelete) {
-    chrome.storage.sync.set({ userProfiles: [] }, () => {
-      confirmModal.style.display = 'none';
-      isBulkDelete = false;
-      loadProfiles();
-    });
-  } else {
-    const idx = currentDeleteIndexToDelete;
-    chrome.storage.sync.get({ userProfiles: [] }, (data) => {
-      const profiles = data.userProfiles;
-      profiles.splice(idx, 1);
-      chrome.storage.sync.set({ userProfiles: profiles }, () => {
-        confirmModal.style.display = 'none';
-        loadProfiles();
-      });
-    });
-  }
+  const deleteAll = isBulkDelete;
+  const index = currentDeleteIndexToDelete;
+  const profile = currentDeleteProfile;
+  ClioProfiles.update(profiles => {
+    if (deleteAll) return [];
+    const position = findProfile(profiles, profile, index);
+    return position === -1 ? null : profiles.filter((_, i) => i !== position);
+  }, (error) => {
+    if (error) showSaveError(error);
+    confirmModal.style.display = 'none';
+    isBulkDelete = false;
+    loadProfiles();
+  });
   currentDeleteIndexToDelete = -1;
 });
 
@@ -419,24 +507,76 @@ document.getElementById('theme-toggle').addEventListener('click', (e) => {
 // ── Init ─────────────────────────────────────────────────────────────────────
 
 function initializeDefaultProfilesIfNeeded() {
-  chrome.storage.sync.get({ userProfiles: [] }, (data) => {
-    let profiles = data.userProfiles;
+  ClioProfiles.update(profiles => {
+    if (profiles.length === 0) return defaultProfiles;
+    if (profiles.every(p => 'alias' in p && 'url' in p)) return null;
+    return profiles.map(p => ({ alias: '', url: '', ...p }));
+  }, (error, written) => { if (written) loadProfiles(); });
+}
 
-    if (!profiles || profiles.length === 0) {
-      chrome.storage.sync.set({ userProfiles: defaultProfiles }, () => loadProfiles());
-      return;
-    }
+// ── Password safety settings ─────────────────────────────────────────────────
 
-    let needsUpdate = false;
-    profiles = profiles.map(profile => {
-      if (!profile.hasOwnProperty('alias')) { profile.alias = ''; needsUpdate = true; }
-      if (!profile.hasOwnProperty('url'))   { profile.url   = ''; needsUpdate = true; }
-      return profile;
-    });
+function initPasswordSettings() {
+  const enabled = document.getElementById('password-check-enabled');
+  const age = document.getElementById('password-max-age');
+  const length = document.getElementById('password-length');
+  const skipLocal = document.getElementById('password-skip-local');
+  const details = document.getElementById('password-details');
+  const siteInput = document.getElementById('password-skip-site');
+  const siteList = document.getElementById('password-skip-list');
+  const siteError = document.getElementById('password-skip-error');
 
-    if (needsUpdate) {
-      chrome.storage.sync.set({ userProfiles: profiles }, () => loadProfiles());
-    }
+  function render() {
+    enabled.checked = passwordSettings.enabled;
+    age.value = String(passwordSettings.maxAgeDays);
+    length.value = String(passwordSettings.length);
+    skipLocal.checked = passwordSettings.skipLocal;
+    details.disabled = !passwordSettings.enabled;
+    siteList.replaceChildren(...passwordSettings.skipSites.map(site => {
+      const item = document.createElement('li');
+      item.className = 'skip-sites__item';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn--text btn--sm';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', `Remove ${site}`);
+      remove.addEventListener('click', () => save({ skipSites: passwordSettings.skipSites.filter(s => s !== site) }));
+      item.append(site, remove);
+      return item;
+    }));
+  }
+
+  function save(change) {
+    passwordSettings = { ...passwordSettings, ...change };
+    render();
+    chrome.storage.sync.set({ [ClioPasswords.SETTINGS_KEY]: passwordSettings }, loadProfiles);
+  }
+
+  chrome.storage.sync.get({ [ClioPasswords.SETTINGS_KEY]: {} }, (data) => {
+    passwordSettings = ClioPasswords.normalizeSettings(data[ClioPasswords.SETTINGS_KEY]);
+    render();
+  });
+
+  enabled.addEventListener('change', () => save({ enabled: enabled.checked }));
+  age.addEventListener('change', () => save({ maxAgeDays: Number(age.value) }));
+  length.addEventListener('change', () => save({ length: Number(length.value) }));
+  skipLocal.addEventListener('change', () => save({ skipLocal: skipLocal.checked }));
+  document.getElementById('password-skip-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const site = ClioPasswords.normalizeSite(siteInput.value);
+    siteError.hidden = Boolean(site);
+    if (!site) return;
+    siteInput.value = '';
+    if (!passwordSettings.skipSites.includes(site)) save({ skipSites: [...passwordSettings.skipSites, site] });
+  });
+
+  document.getElementById('password-summary-filter').addEventListener('click', () => {
+    showOnlyAlerts = !showOnlyAlerts;
+    loadProfiles();
+  });
+  // A password changed from the panel in Creatio shows up here without a reload
+  chrome.storage.onChanged?.addListener((changes, area) => {
+    if (area === 'sync' && ClioProfiles.KEYS.some(key => key in changes)) loadProfiles();
   });
 }
 
@@ -618,6 +758,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initNewsSettings();
   initMenuSettings();
   initAnalyticsSettings();
+  initPasswordSettings();
 
   loadProfiles();
   loadHistory();

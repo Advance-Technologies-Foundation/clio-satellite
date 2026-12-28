@@ -1,6 +1,6 @@
 # Password Safety
 
-**Status:** requirements recorded, not implemented. The interactive UX mockup is a private Claude design canvas.
+**Status:** implemented, not yet checked on a live Creatio site (see the checklist below). The interactive UX mockup is a private Claude design canvas.
 
 ## Goal
 
@@ -24,7 +24,7 @@ Many Creatio sites, including ones open to the internet, run with weak or defaul
 - R9. The new password is stored as pending, next to the old one, before the request is sent. If storing fails, nothing is sent.
   - Success: the pending password becomes current and the old one is removed.
   - Refusal: the pending password is removed; the panel shows Creatio's reason and says the current password still works.
-  - No answer: both are kept and the panel offers `Check which one works`.
+  - No answer, or an error after which the current password does not log in: both are kept and the panel offers `Check which one works`. The login page offers both passwords, and Options shows `New password not confirmed`.
 - R10. Passwords are generated locally with `crypto.getRandomValues`, 20 characters by default, with lowercase, uppercase, digits and special characters.
 
 ### Alerts in Options
@@ -42,7 +42,7 @@ Many Creatio sites, including ones open to the internet, run with weak or defaul
 | Check passwords after login (panel and list alerts) | On |
 | Passwords expire after: 30 / 60 / 90 / 180 days / Never | 90 days |
 | Length of new passwords: 16 / 20 / 24 / 32 | 20 |
-| Skip local sites: `localhost`, `127.0.0.1`, `::1`, `*.localhost`, `*.local`, private network addresses | On (proposed, to be confirmed) |
+| Skip local sites: `localhost`, `127.0.0.1`, `::1`, `*.localhost`, `*.local`, names without a dot, private network addresses | On |
 | Also skip these sites | Empty |
 
 - R16. Skipped sites get neither the panel nor list alerts. A profile without a URL is still checked.
@@ -61,7 +61,7 @@ Many Creatio sites, including ones open to the internet, run with weak or defaul
 - R18. The Creatio palette has no yellow "warning" role, so warnings use `accent`.
 - R19. Buttons follow the Creatio large button: 32 px high, 16 px side padding, 4 px radius, `--crt-button-*` typography. The main button uses `--crt-color-background-primary` with `-hover` and `-selected`, and `--crt-color-text-on-primary`.
 - R20. The theme class is on `<body>`, so the panel is added inside `<body>` to inherit the variables.
-- R21. Creatio's Angular components cannot be instantiated from a content script. The panel uses native elements with the Creatio button classes plus our own token-based CSS, because the scoped Angular styles do not apply to them.
+- R21. Creatio's Angular components cannot be instantiated from a content script. The panel uses native elements with our own token-based CSS, because the scoped Angular styles do not apply to them.
 - R22. Options is an extension page without access to the site theme. Its alerts use the default Creatio `accent` colours, with a variant for the dark theme.
 
 ### Privacy
@@ -85,7 +85,8 @@ The response has the login format: `Code`, `Message`, `Exception`.
 1. Whether the current session survives the change.
 2. The answer when the password breaks the site's password policy.
 3. Behaviour with two-factor authentication.
-4. Theme variables on Creatio 8.x and on a custom theme, and that the page can be pushed down without breaking the Shell layout.
+4. That `Login`, called from inside Creatio to find out which password works, does not disturb the current session or lock the account.
+5. Theme variables on Creatio 8.x and on a custom theme, and that the page can be pushed down without breaking the Shell layout.
 
 Use a test account, not `Supervisor`.
 
@@ -93,5 +94,5 @@ Use a test account, not `Supervisor`.
 
 - Only passwords of saved profiles are checked. A password typed by hand that differs from the profile is ignored.
 - The age of existing passwords is unknown, so their term starts at the first login after the update.
-- Profiles are stored in `chrome.storage.sync` as one item of at most 8 KB. Site-specific copies fill it faster, so storage has to be split before this ships.
+- Profiles are split over up to 10 sync items (`docs/architecture/profileStore.md`). An older extension version on another device sees only the first item.
 - If Creatio itself requires a change before login, the panel cannot be shown. A button on the login page is planned as a second stage.

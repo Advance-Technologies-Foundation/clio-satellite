@@ -54,6 +54,7 @@ async function openLoginPage(page, { unfocusedWindow = false, lastUser = 'Superv
   });
   await page.addInitScript(creatioLoginModel, { unfocusedWindow });
   await page.goto(`${BASE}/login/`);
+  await page.addScriptTag({ content: read('profiles/profileStore.js') });
   await page.addScriptTag({ content: read('login/login-events.js') });
   await page.addScriptTag({ content: read('login/login.js') });
   await page.waitForSelector('.creatio-satelite-login-profiles-container');

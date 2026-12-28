@@ -30,5 +30,10 @@ with the last used profile when its autologin flag is on.
 - The log is written only on Creatio login pages (`#loginEdit-el`), holds no passwords and stays local.
 - `login.js` also runs on non-Creatio pages (`<all_urls>`); without `#passwordEdit-wrap` it stops.
 
-**Dependencies:** `chrome.storage.sync` (`userProfiles`, `lastLoginProfiles`), `chrome.storage.local`
+- `rememberProfileLogin` marks which saved profile logs in (`passwordLogin:<origin>` in local storage, no
+  password) for the password panel. Typed credentials that match no profile remove the mark.
+- A profile with a `pendingPassword` gets a second option, "unconfirmed new password": after a change
+  Creatio did not confirm, either password may be the valid one (see `passwordSafety.md`).
+
+**Dependencies:** `profiles/profileStore.js`, `chrome.storage.sync` (`lastLoginProfiles`), `chrome.storage.local`
 (`autologinLog`), `chrome.runtime.sendMessage` (open Options / Environments pages).
