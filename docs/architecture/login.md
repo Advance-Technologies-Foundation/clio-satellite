@@ -20,6 +20,11 @@ with the last used profile when its autologin flag is on.
 - `login.js` — self-running IIFE that polls every 500 ms until the form exists.
 
 **Key decisions:**
+- Which profile is preselected: profiles whose URL matches the site come first in the dropdown (longest
+  match on top), common ones (no URL) after them. The last used profile is restored, except a common
+  one when the site has its own profile. Autologin starts only for the restored last used profile.
+- The selection is kept as an option element, not a value: a common and a site profile may share a
+  user name (option values are user names).
 - Creatio's `Terrasoft.TextEdit` updates its model only on the field's `blur`; `focus()` fires no
   events in an unfocused window, so the blur is dispatched explicitly.
 - The log is written only on Creatio login pages (`#loginEdit-el`), holds no passwords and stays local.
