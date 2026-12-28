@@ -63,13 +63,13 @@
   }
 
   // A profile without a URL is offered on every site with a Creatio-like login form, so its password goes to a
-  // new site only after the user has agreed to that site once.
-  function needsSiteApproval(profile, host, { skipLocal, approvedSites }) {
+  // new site only after the user has agreed once. The agreement is for one profile and one origin: http and
+  // https are different, since over http the password can be read on the way.
+  function needsSiteApproval(profile, origin, { skipLocal, approved }) {
     if ((profile.url || '').trim()) return false;
-    const site = normalizeSite(host);
-    if (!site) return true;
-    if (skipLocal && isLocalHost(new URL(`http://${site}`).hostname)) return false;
-    return !approvedSites.includes(site);
+    if (skipLocal && isLocalHost(new URL(origin).hostname)) return false;
+    return !approved.some(a => a && a.origin === origin && a.username === profile.username
+      && a.alias === (profile.alias || ''));
   }
 
   // null when the password is strong enough, else 'common' | 'username' | 'short' | 'simple'

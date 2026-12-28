@@ -130,8 +130,9 @@ test.describe('Profile without a URL', () => {
     await expect(field(page)).toHaveValue('Supervisor');
     await page.locator('.login-with-profile-button').click();
     expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain('Log in to localhost:3737');
-    expect(await page.evaluate(() => new Promise(r => chrome.storage.local.get({ sharedProfileSites: [] }, d => r(d.sharedProfileSites))))).toEqual(['localhost:3737']);
+    expect(messages[0]).toContain(`Log in to ${BASE} with`);
+    expect(messages[0]).toContain('does not use HTTPS');
+    expect(await page.evaluate(() => new Promise(r => chrome.storage.local.get({ sharedProfileSites: [] }, d => r(d.sharedProfileSites))))).toEqual([{ origin: BASE, username: 'Supervisor', alias: '' }]);
   });
 
   test('Cancel sends nothing', async ({ page }) => {

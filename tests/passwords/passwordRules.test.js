@@ -49,16 +49,23 @@ describe('local and skipped sites', () => {
 
 describe('needsSiteApproval', () => {
   const shared = { username: 'Supervisor', url: '' };
-  const ask = (profile, host, over = {}) => P.needsSiteApproval(profile, host, { skipLocal: true, approvedSites: [], ...over });
+  const crm = 'https://crm.example.com';
+  const approved = [{ origin: crm, username: 'Supervisor', alias: '' }];
+  const ask = (profile, origin, over = {}) => P.needsSiteApproval(profile, origin, { skipLocal: true, approved: [], ...over });
   it('asks for a shared profile on a new site only', () => {
-    expect(ask(shared, 'crm.example.com')).toBe(true);
-    expect(ask(shared, 'CRM.example.com', { approvedSites: ['crm.example.com'] })).toBe(false);
-    expect(ask(shared, 'crm.example.com:8080', { approvedSites: ['crm.example.com'] })).toBe(true);
-    expect(ask({ ...shared, url: 'https://crm.example.com' }, 'crm.example.com')).toBe(false);
+    expect(ask(shared, crm)).toBe(true);
+    expect(ask(shared, crm, { approved })).toBe(false);
+    expect(ask({ ...shared, url: crm }, crm)).toBe(false);
+  });
+  it('an agreement covers one profile and one origin', () => {
+    expect(ask({ ...shared, username: 'admin' }, crm, { approved })).toBe(true);
+    expect(ask({ ...shared, alias: 'Other' }, crm, { approved })).toBe(true);
+    expect(ask(shared, 'http://crm.example.com', { approved })).toBe(true);
+    expect(ask(shared, `${crm}:8443`, { approved })).toBe(true);
   });
   it('local sites follow the setting', () => {
-    expect(ask(shared, 'localhost:40018')).toBe(false);
-    expect(ask(shared, 'localhost:40018', { skipLocal: false })).toBe(true);
+    expect(ask(shared, 'http://localhost:40018')).toBe(false);
+    expect(ask(shared, 'http://localhost:40018', { skipLocal: false })).toBe(true);
   });
 });
 

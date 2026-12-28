@@ -3244,12 +3244,10 @@
       if (settings.skipLocal && isLocalHost(hostname)) return true;
       return settings.skipSites.map(normalizeSite).some((skipped) => skipped && (skipped === site || skipped === hostname));
     }
-    function needsSiteApproval(profile, host, { skipLocal, approvedSites }) {
+    function needsSiteApproval(profile, origin, { skipLocal, approved }) {
       if ((profile.url || "").trim()) return false;
-      const site = normalizeSite(host);
-      if (!site) return true;
-      if (skipLocal && isLocalHost(new URL(`http://${site}`).hostname)) return false;
-      return !approvedSites.includes(site);
+      if (skipLocal && isLocalHost(new URL(origin).hostname)) return false;
+      return !approved.some((a) => a && a.origin === origin && a.username === profile.username && a.alias === (profile.alias || ""));
     }
     function weakness(password, username) {
       const value = String(password || "");

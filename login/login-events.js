@@ -5,36 +5,37 @@ const optionProfiles = new WeakMap();
 // True while the extension itself presses the login button, which looks like a script's click
 let extensionLoginRunning = false;
 
-// Sites where profiles without a URL may be used. The sites are kept in this browser only; until both
+// Which profiles without a URL may be used on which sites: [{ origin, username, alias }]. Kept in this browser only; until both
 // values are read, every such profile needs approval.
 const APPROVED_SITES_KEY = 'sharedProfileSites';
-const siteApproval = { skipLocal: false, approvedSites: [] };
+const siteApproval = { skipLocal: false, approved: [] };
 
 function loadSiteApproval(callback) {
   chrome.storage.sync.get({ sharedProfileSkipLocal: true }, (sync) => {
     siteApproval.skipLocal = Boolean(sync) && sync.sharedProfileSkipLocal !== false;
     chrome.storage.local.get({ [APPROVED_SITES_KEY]: [] }, (local) => {
-      const sites = local && local[APPROVED_SITES_KEY];
-      siteApproval.approvedSites = Array.isArray(sites) ? sites : [];
+      const list = local && local[APPROVED_SITES_KEY];
+      siteApproval.approved = Array.isArray(list) ? list : [];
       callback();
     });
   });
 }
 
-const needsSiteApproval = profile => ClioPasswords.needsSiteApproval(profile, window.location.host, siteApproval);
+const needsSiteApproval = profile => ClioPasswords.needsSiteApproval(profile, window.location.origin, siteApproval);
 
 // The browser's own dialog: the page can neither imitate its answer nor cover it
 function approveSite(profile) {
-  const site = window.location.host.toLowerCase();
+  const { origin, protocol } = window.location;
   const agreed = window.confirm(
-    `Log in to ${site} with the shared profile "${profile.username}"?\n\n`
+    `Log in to ${origin} with the shared profile "${profile.username}"?\n\n`
     + 'This profile has no URL, so it is offered on every site. Its password will be sent to this site. '
-    + 'You will not be asked again for this site.'
+    + 'You will not be asked again for this profile on this site.'
+    + (protocol === 'http:' ? '\n\nThis site does not use HTTPS, so the password can be read on the way.' : '')
   );
   if (!agreed) return false;
-  siteApproval.approvedSites = [...siteApproval.approvedSites, site];
+  siteApproval.approved = [...siteApproval.approved, { origin, username: profile.username, alias: profile.alias || '' }];
   try {
-    chrome.storage.local.set({ [APPROVED_SITES_KEY]: siteApproval.approvedSites });
+    chrome.storage.local.set({ [APPROVED_SITES_KEY]: siteApproval.approved });
   } catch { /* extension reloaded: asked again next time */ }
   return true;
 }
