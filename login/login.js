@@ -87,7 +87,8 @@
         // Normalize by stripping protocol — http:// and https:// both match
         const normalizedProfileUrl = normalizeUrl(profile.url);
         const normalizedHref = normalizeUrl(window.location.href);
-        return normalizedHref.startsWith(normalizedProfileUrl);
+        // Whole host and whole path parts: a profile for crm.example.co must not fit crm.example.com
+        return normalizedHref === normalizedProfileUrl || normalizedHref.startsWith(`${normalizedProfileUrl}/`);
       });
       // Profiles saved for this site go first, the closest URL match on top, so the first option (selected
       // by default) is never the common Supervisor when the site has its own profile. The sort is stable.
@@ -108,9 +109,9 @@
           ? `${profile.alias} (${profile.username})` 
           : profile.username;
         option.textContent = displayText + note;
+        optionProfiles.set(option, { profile, password });
         
         option.dataset.username = profile.username;
-        option.dataset.password = password;
         option.dataset.alias = profile.alias || '';
         option.dataset.url = profile.url || '';
         option.dataset.autologin = profile.autologin ? 'true' : 'false';
@@ -167,12 +168,12 @@
         lastOption.selected = true;
         lastProfileOption = lastOption;
 
-        if (lastOption.dataset.autologin !== 'true') {
+        if (!optionProfiles.get(lastOption)?.profile.autologin) {
           autologinLog('autologin-skipped', { reason: 'autologin is off for the last used profile' });
           return;
         }
         autologinLog('autologin-start', { formAttempts: waitForLoginElements.attempts });
-        loginCaption.click();
+        loginWithSelectedProfile('autologin');
       });
     });
 

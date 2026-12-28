@@ -12,5 +12,7 @@
 - Direct request instead of automating the Creatio form: one click, and the profile is updated at once.
 - Both passwords are kept until it is certain which one works; the login page offers both.
 - An error answer is verified by a login with the old password, because it does not prove that nothing changed.
+- After a security review: the panel uses only profiles of the current host and only real clicks, because the page can forge both the options and a click.
+- The login page no longer keeps passwords in `data-*` attributes and matches whole host names (a profile for `crm.example.co` used to fit `crm.example.com`).
 
 **Not verified:** the request and the page shift on a live Creatio site; see the checklist in `docs/features/password-safety.md`.

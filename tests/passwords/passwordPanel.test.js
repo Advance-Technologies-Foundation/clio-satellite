@@ -10,7 +10,15 @@ const SITE = window.location.origin;
 let server; // passwords Creatio accepts, and how it answers the change request
 const panel = () => document.querySelector('.csl-password-panel');
 const text = () => panel()?.textContent ?? '';
-const clickButton = label => [...panel().querySelectorAll('button')].find(b => b.textContent === label || b.getAttribute('aria-label') === label).click();
+const findButton = label => [...panel().querySelectorAll('button')].find(b => b.textContent === label || b.getAttribute('aria-label') === label);
+// jsdom cannot make trusted events, so a person's click is a direct call of the listener
+const listeners = new WeakMap();
+const addListener = HTMLButtonElement.prototype.addEventListener;
+HTMLButtonElement.prototype.addEventListener = function (type, fn, ...rest) {
+  if (type === 'click') listeners.set(this, fn);
+  return addListener.call(this, type, fn, ...rest);
+};
+const clickButton = label => listeners.get(findButton(label))({ isTrusted: true });
 const profiles = () => new Promise(r => globalThis.ClioProfiles.load({}, d => r(d.userProfiles)));
 const mark = () => new Promise(r => chrome.storage.local.get({ [KEY]: null }, d => r(d[KEY])));
 
@@ -212,6 +220,24 @@ describe('changing the password', () => {
     setup({ ...own, username: '<img src=x>' });
     await initPasswordPanel();
     expect(panel().querySelector('img')).toBeNull();
+  });
+});
+
+describe('a hostile page', () => {
+  it('gets no panel for a profile of another site, even with a forged mark', async () => {
+    setup({ ...own, url: 'https://crm.example.com' });
+    await initPasswordPanel();
+    expect(panel()).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await mark()).toBeFalsy();
+  });
+  it('cannot press the button from a script', async () => {
+    setup(own);
+    await initPasswordPanel();
+    findButton('Change to a strong password').click();
+    await new Promise(r => setTimeout(r, 20));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(text()).toContain('Weak password');
   });
 });
 

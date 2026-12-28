@@ -1,3 +1,7 @@
+// Option of the profile dropdown → { profile, password }. Kept here and not in data-* attributes, because
+// the page can read and rewrite those.
+const optionProfiles = new WeakMap();
+
 function getLoginElements() {
   return {
     usernameField: document.querySelector('#loginEdit-el') ||
@@ -86,8 +90,9 @@ function visibleLoginMessages() {
 function loginWithSelectedProfile(trigger) {
   const profileSelect = document.querySelector('.creatio-satelite-login-profile-select');
   const selectedOption = profileSelect && profileSelect.options[profileSelect.selectedIndex];
-  const username = selectedOption && selectedOption.dataset.username;
-  const password = selectedOption && selectedOption.dataset.password;
+  const saved = selectedOption && optionProfiles.get(selectedOption);
+  const username = saved && saved.profile.username;
+  const password = saved && saved.password;
   if (!username || !password) {
     autologinLog('login-skipped', { trigger, reason: 'selected profile has no username or password' });
     return;
@@ -118,7 +123,10 @@ function loginWithSelectedProfile(trigger) {
 // belong to no saved profile remove the mark, because then there is no profile to check or update.
 function rememberProfileLogin(profileSelect, username, password) {
   const key = `passwordLogin:${window.location.origin}`;
-  const matches = option => option && option.dataset.username === username && option.dataset.password === password;
+  const matches = option => {
+    const saved = option && optionProfiles.get(option);
+    return Boolean(saved) && saved.profile.username === username && saved.password === password;
+  };
   const selected = profileSelect.options[profileSelect.selectedIndex];
   const option = username && password
     ? (matches(selected) ? selected : [...profileSelect.options].find(matches))
@@ -128,13 +136,14 @@ function rememberProfileLogin(profileSelect, username, password) {
       chrome.storage.local.remove([key]);
       return;
     }
-    const { url, alias } = option.dataset;
+    const { url = '', alias = '' } = optionProfiles.get(option).profile;
     chrome.storage.local.set({ [key]: { username, url, alias, time: Date.now() } });
   } catch { /* extension reloaded: no panel after this login */ }
 }
 
 function registerLoginEvents(loginCaption) {
   loginCaption.addEventListener('click', (event) => {
-    loginWithSelectedProfile(event.isTrusted ? 'button' : 'autologin');
+    // A click made by a script of the page must not fill in a saved password
+    if (event.isTrusted) loginWithSelectedProfile('button');
   });
 }

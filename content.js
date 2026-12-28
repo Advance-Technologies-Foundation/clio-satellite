@@ -3480,7 +3480,9 @@
     el5.type = "button";
     el5.className = `csl-password-panel__btn csl-password-panel__btn--${kind}`;
     el5.textContent = label;
-    el5.addEventListener("click", onClick);
+    el5.addEventListener("click", (event) => {
+      if (event.isTrusted) onClick();
+    });
     return el5;
   }
   function showPanel({ tone, icon, title, text, actions = [], onClose }) {
@@ -3530,17 +3532,19 @@
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      const area = document.createElement("textarea");
-      area.value = text;
-      area.style.cssText = "position:fixed;top:0;opacity:0";
-      document.body.append(area);
-      area.select();
       let copied = false;
+      const onCopy = (event) => {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        event.clipboardData.setData("text/plain", text);
+        copied = true;
+      };
+      window.addEventListener("copy", onCopy, true);
       try {
-        copied = document.execCommand("copy");
+        document.execCommand("copy");
       } catch {
       }
-      area.remove();
+      window.removeEventListener("copy", onCopy, true);
       return copied;
     }
   }
@@ -3550,6 +3554,10 @@
   var readMark = (key) => new Promise((resolve) => chrome.storage.local.get({ [key]: null }, (d) => resolve(d && d[key])));
   var writeMark = (key, mark) => new Promise((resolve) => chrome.storage.local.set({ [key]: mark }, resolve));
   var dropMark = (key) => chrome.storage.local.remove([key]);
+  function belongsHere(profile) {
+    const url = (profile.url || "").trim();
+    return !url || ClioPasswords.normalizeSite(url) === window.location.host.toLowerCase();
+  }
   async function initPasswordPanel(now = Date.now()) {
     if (!isCreatioShell()) return;
     const key = loginMarkKey(window.location.origin);
@@ -3563,7 +3571,7 @@
     const settings = ClioPasswords.normalizeSettings(data[ClioPasswords.SETTINGS_KEY]);
     const profile = data.userProfiles.find((p) => isSameProfile(p, mark));
     const site = siteUrl();
-    if (!profile) {
+    if (!profile || !belongsHere(profile)) {
       dropMark(key);
       return;
     }

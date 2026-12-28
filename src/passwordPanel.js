@@ -59,7 +59,8 @@ function button(label, kind, onClick) {
   el.type = 'button';
   el.className = `csl-password-panel__btn csl-password-panel__btn--${kind}`;
   el.textContent = label;
-  el.addEventListener('click', onClick);
+  // The page shares this DOM: its scripts must not be able to press a button that sends passwords
+  el.addEventListener('click', event => { if (event.isTrusted) onClick(); });
   return el;
 }
 
@@ -116,14 +117,17 @@ async function copyText(text) {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.style.cssText = 'position:fixed;top:0;opacity:0';
-    document.body.append(area);
-    area.select();
+    // The password goes straight into the clipboard event, never into the page
     let copied = false;
-    try { copied = document.execCommand('copy'); } catch { /* not allowed on this page */ }
-    area.remove();
+    const onCopy = event => {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      event.clipboardData.setData('text/plain', text);
+      copied = true;
+    };
+    window.addEventListener('copy', onCopy, true);
+    try { document.execCommand('copy'); } catch { /* not allowed on this page */ }
+    window.removeEventListener('copy', onCopy, true);
     return copied;
   }
 }
@@ -137,6 +141,11 @@ const readMark = key => new Promise(resolve => chrome.storage.local.get({ [key]:
 const writeMark = (key, mark) => new Promise(resolve => chrome.storage.local.set({ [key]: mark }, resolve));
 const dropMark = key => chrome.storage.local.remove([key]);
 
+function belongsHere(profile) {
+  const url = (profile.url || '').trim();
+  return !url || ClioPasswords.normalizeSite(url) === window.location.host.toLowerCase();
+}
+
 export async function initPasswordPanel(now = Date.now()) {
   if (!isCreatioShell()) return;
   const key = loginMarkKey(window.location.origin);
@@ -149,7 +158,9 @@ export async function initPasswordPanel(now = Date.now()) {
   const settings = ClioPasswords.normalizeSettings(data[ClioPasswords.SETTINGS_KEY]);
   const profile = data.userProfiles.find(p => isSameProfile(p, mark));
   const site = siteUrl();
-  if (!profile) { dropMark(key); return; }
+  // A profile saved for another site is never used here, whatever the mark says: its password would be
+  // sent to this one
+  if (!profile || !belongsHere(profile)) { dropMark(key); return; }
 
   // Kept until the panel is closed, so reloading the page does not hide it
   if (!mark.seen) { mark = { ...mark, seen: true }; await writeMark(key, mark); }

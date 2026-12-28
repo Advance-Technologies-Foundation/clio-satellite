@@ -63,6 +63,29 @@ test.describe('Login page remembers which profile logs in', () => {
     expect(await readMark(page)).toMatchObject({ username: 'Supervisor' });
   });
 
+  test('a page that rewrites the options cannot point the mark at another profile', async ({ page }) => {
+    await openLogin(page, WEAK);
+    await page.evaluate(() => {
+      const option = document.querySelector('.creatio-satelite-login-profile-select option');
+      Object.assign(option.dataset, { url: 'https://crm.example.com', username: 'victim', password: 'x' });
+      document.querySelector('#loginEdit-el').value = 'victim';
+      document.querySelector('#passwordEdit-el').value = 'x';
+      document.querySelector('button[type=submit]').click();
+    });
+    expect(await readMark(page)).toBeNull();
+  });
+
+  test('a profile fits whole host names only, and its password is not in the page', async ({ page }) => {
+    await openLogin(page, { ...WEAK, password: STRONG, url: 'http://localhost:373' });
+    await expect(page.locator('.creatio-satelite-login-profile-select')).toContainText('No profiles for this URL');
+    await openLogin(page, { ...WEAK, password: STRONG });
+    await expect(page.locator('.creatio-satelite-login-profile-select')).toContainText('Supervisor');
+    expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain(STRONG);
+    // A script of the page cannot make the extension fill the password in
+    await page.evaluate(() => document.querySelector('.login-with-profile-button').click());
+    await expect(page.locator('#passwordEdit-el')).toHaveValue('');
+  });
+
   test('an unconfirmed new password can be chosen for the login', async ({ page }) => {
     await openLogin(page, { ...WEAK, pendingPassword: STRONG });
     const select = page.locator('.creatio-satelite-login-profile-select');
@@ -89,6 +112,19 @@ test.describe('Password panel in Creatio', () => {
     expect(profile.password).toBe(requests[0].NewUserPassword);
     expect(profile.password).toHaveLength(20);
     await expect(panel).not.toContainText(profile.password);
+  });
+
+  test('copies the new password on a site without the clipboard API', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+    await openShell(page, WEAK);
+    await page.evaluate(() => {
+      window.readClipboard = navigator.clipboard.readText.bind(navigator.clipboard);
+      Object.defineProperty(navigator, 'clipboard', { value: undefined });
+    });
+    await page.getByRole('button', { name: 'Change to a strong password' }).click();
+    await page.getByRole('button', { name: 'Copy password' }).click();
+    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => window.readClipboard())).toBe((await storedProfiles(page))[0].password);
   });
 
   test('uses the colours of the Creatio theme', async ({ page }) => {
