@@ -31,7 +31,7 @@ Many Creatio sites, including ones open to the internet, run with weak or defaul
 
 - R11. Each saved profile in the Options list shows its alerts: `Weak password` and `Expired, N days old`. Both can be shown at once.
 - R12. Above the list, a summary `N of M profiles need a new password` with a `Show only these` / `Show all` filter. It is hidden when there are no alerts.
-- R13. A password cannot be changed from Options, because that needs a session on the site. A profile with a URL and an alert has `Open site to change`; the panel appears there after login.
+- R13. A password cannot be changed from Options, because that needs a session on the site. A profile with a URL and an alert has `Open site`; the panel appears there after login.
 - R14. A profile whose password age is unknown gets no expiry alert.
 - R15. Editing a profile keeps its other stored fields and resets the change date only when the password was changed.
 
