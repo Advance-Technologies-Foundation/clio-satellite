@@ -50,6 +50,7 @@
     };
     // The option itself, not its value: two profiles may share a user name (default and site one)
     let lastProfileOption = null;
+    const savedUrl = option => (optionProfiles.get(option)?.profile.url || '').trim();
     const selectedProfileOption = () => profileSelect.options[profileSelect.selectedIndex] || null;
     profileSelect.addEventListener('change', () => {
       const menuItem = MENU_ACTIONS[profileSelect.value];
@@ -155,13 +156,13 @@
           return;
         }
         // The last used profile may have been deleted or no longer match this URL
-        const lastOption = [...profileSelect.options].find(o => o.dataset.username === lastUser);
+        const lastOption = [...profileSelect.options].find(o => optionProfiles.get(o)?.profile.username === lastUser);
         if (!lastOption) {
           autologinLog('autologin-skipped', { reason: 'last used profile is not in the list for this site', profiles: availableProfiles.length });
           return;
         }
         // The common profile is often "last used" only because it was preselected before the site got its own
-        if (!lastOption.dataset.url.trim() && lastProfileOption.dataset.url.trim()) {
+        if (!savedUrl(lastOption) && savedUrl(lastProfileOption)) {
           autologinLog('autologin-skipped', { reason: 'last used profile is a common one, but this site has its own', profiles: availableProfiles.length });
           return;
         }
@@ -221,7 +222,9 @@
     passwordFieldRow.parentElement.appendChild(loginProfilesContainer);
 
     // Save selected profile on login button click
-    loginButton.addEventListener('click', () => {
+    loginButton.addEventListener('click', (event) => {
+      // Autologin follows this record, so a script of the page must not be able to create it
+      if (!event.isTrusted && !extensionLoginRunning) return;
       const selectedUser = lastProfileOption ? lastProfileOption.value : '';
       chrome.storage.sync.get({ lastLoginProfiles: {} }, (result) => {
         const map = result.lastLoginProfiles;

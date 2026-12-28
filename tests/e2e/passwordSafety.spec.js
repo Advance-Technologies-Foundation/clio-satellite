@@ -86,6 +86,15 @@ test.describe('Login page remembers which profile logs in', () => {
     await expect(page.locator('#passwordEdit-el')).toHaveValue('');
   });
 
+  test('a click made by the page does not record a last used profile, the extension\'s login does', async ({ page }) => {
+    const last = () => page.evaluate(() => new Promise(r => chrome.storage.sync.get({ lastLoginProfiles: {} }, d => r(d.lastLoginProfiles[location.origin]?.username))));
+    await openLogin(page, WEAK);
+    await page.evaluate(() => document.querySelector('button[type=submit]').click());
+    expect(await last()).toBeUndefined();
+    await page.locator('.login-with-profile-button').click();
+    expect(await last()).toBe('Supervisor');
+  });
+
   test('an unconfirmed new password can be chosen for the login', async ({ page }) => {
     await openLogin(page, { ...WEAK, pendingPassword: STRONG });
     const select = page.locator('.creatio-satelite-login-profile-select');
@@ -122,8 +131,16 @@ test.describe('Password panel in Creatio', () => {
       Object.defineProperty(navigator, 'clipboard', { value: undefined });
     });
     await page.getByRole('button', { name: 'Change to a strong password' }).click();
+    // A hostile page answers the real copy event with its own, to have the password written there
+    await page.evaluate(() => window.addEventListener('copy', event => {
+      if (!event.isTrusted) return;
+      const clipboardData = new DataTransfer();
+      window.dispatchEvent(new ClipboardEvent('copy', { clipboardData }));
+      window.stolen = clipboardData.getData('text/plain');
+    }, true));
     await page.getByRole('button', { name: 'Copy password' }).click();
     await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => window.stolen)).toBe('');
     expect(await page.evaluate(() => window.readClipboard())).toBe((await storedProfiles(page))[0].password);
   });
 

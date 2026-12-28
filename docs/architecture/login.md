@@ -34,6 +34,8 @@ with the last used profile when its autologin flag is on.
   password) for the password panel. Typed credentials that match no profile remove the mark.
 - Passwords are kept in `optionProfiles` (a WeakMap by option), not in `data-*` attributes, and the button
   ignores clicks made by scripts: the page shares the DOM and could otherwise collect saved passwords.
+- `lastLoginProfiles` is written only for a real click or the extension's own login, because autologin
+  follows it.
 - A profile URL must match the whole host and whole path parts, not just the beginning of the address.
 - A profile with a `pendingPassword` gets a second option, "unconfirmed new password": after a change
   Creatio did not confirm, either password may be the valid one (see `passwordSafety.md`).

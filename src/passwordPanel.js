@@ -120,6 +120,7 @@ async function copyText(text) {
     // The password goes straight into the clipboard event, never into the page
     let copied = false;
     const onCopy = event => {
+      if (!event.isTrusted) return; // made by the page to read the password from its own event
       event.stopImmediatePropagation();
       event.preventDefault();
       event.clipboardData.setData('text/plain', text);

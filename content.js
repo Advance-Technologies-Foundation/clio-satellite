@@ -3534,6 +3534,7 @@
     } catch {
       let copied = false;
       const onCopy = (event) => {
+        if (!event.isTrusted) return;
         event.stopImmediatePropagation();
         event.preventDefault();
         event.clipboardData.setData("text/plain", text);

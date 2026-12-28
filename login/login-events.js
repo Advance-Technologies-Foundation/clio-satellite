@@ -2,6 +2,9 @@
 // the page can read and rewrite those.
 const optionProfiles = new WeakMap();
 
+// True while the extension itself presses the login button, which looks like a script's click
+let extensionLoginRunning = false;
+
 function getLoginElements() {
   return {
     usernameField: document.querySelector('#loginEdit-el') ||
@@ -107,7 +110,8 @@ function loginWithSelectedProfile(trigger) {
   }
   fillLoginField(usernameField, username);
   fillLoginField(passwordField, password);
-  loginButton.click();
+  extensionLoginRunning = true;
+  try { loginButton.click(); } finally { extensionLoginRunning = false; }
   autologinLog('login-clicked', { trigger, usernameFilled: usernameField.value === username });
 
   const loginPath = window.location.pathname;
