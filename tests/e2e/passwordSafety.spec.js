@@ -91,6 +91,7 @@ test.describe('Login page remembers which profile logs in', () => {
     await openLogin(page, WEAK);
     await page.evaluate(() => document.querySelector('button[type=submit]').click());
     expect(await last()).toBeUndefined();
+    await page.evaluate(() => { document.querySelector('.creatio-satelite-login-profile-select option').value = 'forged'; });
     await page.locator('.login-with-profile-button').click();
     expect(await last()).toBe('Supervisor');
   });

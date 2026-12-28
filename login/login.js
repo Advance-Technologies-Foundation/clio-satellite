@@ -225,7 +225,8 @@
     loginButton.addEventListener('click', (event) => {
       // Autologin follows this record, so a script of the page must not be able to create it
       if (!event.isTrusted && !extensionLoginRunning) return;
-      const selectedUser = lastProfileOption ? lastProfileOption.value : '';
+      const selectedUser = optionProfiles.get(lastProfileOption)?.profile.username;
+      if (!selectedUser) return;
       chrome.storage.sync.get({ lastLoginProfiles: {} }, (result) => {
         const map = result.lastLoginProfiles;
         // Instead of full href, use origin for storage key
