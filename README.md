@@ -2,6 +2,7 @@
 
 ## What You Can Do
 - Manage multiple user profiles (add, edit, delete) with credentials and optional display aliases.
+- Get asked once per new site before a profile without a URL is used there (local sites are exempt by default).
 - Automatically remember and select the last-used profile per site.
 - Enable **autologin** for any profile to log in instantly when you visit your Creatio login page.
 - Quickly log in from the dropdown selector with a single click.

@@ -36,6 +36,10 @@ with the last used profile when its autologin flag is on.
   ignores clicks made by scripts: the page shares the DOM and could otherwise collect saved passwords.
 - `lastLoginProfiles` is written only for a real click or the extension's own login, because autologin
   follows it.
+- A profile without a URL is used on a new site only after `approveSite` asked once. `window.confirm` is
+  used because the page can neither cover nor imitate it. Autologin never asks; it is skipped until then.
+  Approved hosts: `sharedProfileSites` (local). Exemption for local sites: `sharedProfileSkipLocal`
+  (sync, on by default). The rule itself is `ClioPasswords.needsSiteApproval`.
 - A profile URL must match the whole host and whole path parts, not just the beginning of the address.
 - A profile with a `pendingPassword` gets a second option, "unconfirmed new password": after a change
   Creatio did not confirm, either password may be the valid one (see `passwordSafety.md`).

@@ -173,8 +173,10 @@
           autologinLog('autologin-skipped', { reason: 'autologin is off for the last used profile' });
           return;
         }
-        autologinLog('autologin-start', { formAttempts: waitForLoginElements.attempts });
-        loginWithSelectedProfile('autologin');
+        loadSiteApproval(() => {
+          autologinLog('autologin-start', { formAttempts: waitForLoginElements.attempts });
+          loginWithSelectedProfile('autologin');
+        });
       });
     });
 
@@ -244,6 +246,7 @@
       if (event.key === 'Enter') markLogin();
     }, true));
 
+    loadSiteApproval(() => {});
     registerLoginEvents(loginCaption);
 
     autologinLog('form-found', { formAttempts: waitForLoginElements.attempts, profileSelectorAdded: true });

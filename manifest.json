@@ -20,7 +20,7 @@
       "matches": ["<all_urls>"],
       "exclude_matches": ["*://*.work.creatio.com/*", "*://*/*shell/", "*://*/*Shell/", "*://*/*SHELL/", "*://*/*sHELL/"],
       "css": ["styles/login.css", "menu-item.css", "styles/news.css", "styles/password-panel.css"],
-      "js": ["profiles/profileStore.js", "login/login-events.js", "login/login.js", "content.js"]
+      "js": ["profiles/profileStore.js", "profiles/passwordRules.js", "login/login-events.js", "login/login.js", "content.js"]
     }
   ],
   "web_accessible_resources": [

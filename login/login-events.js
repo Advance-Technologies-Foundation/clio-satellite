@@ -5,6 +5,40 @@ const optionProfiles = new WeakMap();
 // True while the extension itself presses the login button, which looks like a script's click
 let extensionLoginRunning = false;
 
+// Sites where profiles without a URL may be used. The sites are kept in this browser only; until both
+// values are read, every such profile needs approval.
+const APPROVED_SITES_KEY = 'sharedProfileSites';
+const siteApproval = { skipLocal: false, approvedSites: [] };
+
+function loadSiteApproval(callback) {
+  chrome.storage.sync.get({ sharedProfileSkipLocal: true }, (sync) => {
+    siteApproval.skipLocal = Boolean(sync) && sync.sharedProfileSkipLocal !== false;
+    chrome.storage.local.get({ [APPROVED_SITES_KEY]: [] }, (local) => {
+      const sites = local && local[APPROVED_SITES_KEY];
+      siteApproval.approvedSites = Array.isArray(sites) ? sites : [];
+      callback();
+    });
+  });
+}
+
+const needsSiteApproval = profile => ClioPasswords.needsSiteApproval(profile, window.location.host, siteApproval);
+
+// The browser's own dialog: the page can neither imitate its answer nor cover it
+function approveSite(profile) {
+  const site = window.location.host.toLowerCase();
+  const agreed = window.confirm(
+    `Log in to ${site} with the shared profile "${profile.username}"?\n\n`
+    + 'This profile has no URL, so it is offered on every site. Its password will be sent to this site. '
+    + 'You will not be asked again for this site.'
+  );
+  if (!agreed) return false;
+  siteApproval.approvedSites = [...siteApproval.approvedSites, site];
+  try {
+    chrome.storage.local.set({ [APPROVED_SITES_KEY]: siteApproval.approvedSites });
+  } catch { /* extension reloaded: asked again next time */ }
+  return true;
+}
+
 function getLoginElements() {
   return {
     usernameField: document.querySelector('#loginEdit-el') ||
@@ -106,6 +140,11 @@ function loginWithSelectedProfile(trigger) {
       trigger, reason: 'login form elements missing',
       usernameField: !!usernameField, passwordField: !!passwordField, loginButton: !!loginButton,
     });
+    return;
+  }
+  // Autologin never asks: it waits for a login with the button
+  if (needsSiteApproval(saved.profile) && (trigger !== 'button' || !approveSite(saved.profile))) {
+    autologinLog('login-skipped', { trigger, reason: 'shared profile is not approved for this site' });
     return;
   }
   fillLoginField(usernameField, username);

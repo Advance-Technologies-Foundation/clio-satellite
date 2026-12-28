@@ -718,6 +718,18 @@ function initMenuSettings() {
   });
 }
 
+// Login with a profile without a URL asks once per site (login/login-events.js); local sites are exempt by default
+function initSharedProfileSettings() {
+  const skipLocal = document.getElementById('shared-skip-local');
+  if (!skipLocal) return;
+  chrome.storage.sync.get({ sharedProfileSkipLocal: true }, (data) => {
+    skipLocal.checked = data.sharedProfileSkipLocal !== false;
+  });
+  skipLocal.addEventListener('change', () => {
+    chrome.storage.sync.set({ sharedProfileSkipLocal: skipLocal.checked });
+  });
+}
+
 function initNewsDebug() {
   const details = document.getElementById('news-debug');
   const status = document.getElementById('news-debug-status');
@@ -759,6 +771,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initMenuSettings();
   initAnalyticsSettings();
   initPasswordSettings();
+  initSharedProfileSettings();
 
   loadProfiles();
   loadHistory();

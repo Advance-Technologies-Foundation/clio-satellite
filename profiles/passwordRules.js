@@ -62,6 +62,16 @@
     return settings.skipSites.map(normalizeSite).some(skipped => skipped && (skipped === site || skipped === hostname));
   }
 
+  // A profile without a URL is offered on every site with a Creatio-like login form, so its password goes to a
+  // new site only after the user has agreed to that site once.
+  function needsSiteApproval(profile, host, { skipLocal, approvedSites }) {
+    if ((profile.url || '').trim()) return false;
+    const site = normalizeSite(host);
+    if (!site) return true;
+    if (skipLocal && isLocalHost(new URL(`http://${site}`).hostname)) return false;
+    return !approvedSites.includes(site);
+  }
+
   // null when the password is strong enough, else 'common' | 'username' | 'short' | 'simple'
   function weakness(password, username) {
     const value = String(password || '');
@@ -123,6 +133,6 @@
 
   root.ClioPasswords = {
     SETTINGS_KEY, DEFAULTS, AGE_OPTIONS, LENGTH_OPTIONS,
-    normalizeSettings, normalizeSite, isLocalHost, isSkippedSite, weakness, ageDays, assess, generatePassword,
+    normalizeSettings, normalizeSite, isLocalHost, isSkippedSite, needsSiteApproval, weakness, ageDays, assess, generatePassword,
   };
 })(globalThis);

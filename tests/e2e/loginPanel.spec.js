@@ -17,6 +17,7 @@ async function loadLoginPanel(page) {
   await page.goto(`${BASE}/login/`);
   await page.addStyleTag({ content: read('styles/login.css') });
   await page.addScriptTag({ content: read('profiles/profileStore.js') });
+  await page.addScriptTag({ content: read('profiles/passwordRules.js') });
   await page.addScriptTag({ content: read('login/login-events.js') });
   await page.addScriptTag({ content: read('login/login.js') });
   await page.waitForSelector('.creatio-satelite-login-profiles-container');

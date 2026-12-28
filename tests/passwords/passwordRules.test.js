@@ -47,6 +47,21 @@ describe('local and skipped sites', () => {
   });
 });
 
+describe('needsSiteApproval', () => {
+  const shared = { username: 'Supervisor', url: '' };
+  const ask = (profile, host, over = {}) => P.needsSiteApproval(profile, host, { skipLocal: true, approvedSites: [], ...over });
+  it('asks for a shared profile on a new site only', () => {
+    expect(ask(shared, 'crm.example.com')).toBe(true);
+    expect(ask(shared, 'CRM.example.com', { approvedSites: ['crm.example.com'] })).toBe(false);
+    expect(ask(shared, 'crm.example.com:8080', { approvedSites: ['crm.example.com'] })).toBe(true);
+    expect(ask({ ...shared, url: 'https://crm.example.com' }, 'crm.example.com')).toBe(false);
+  });
+  it('local sites follow the setting', () => {
+    expect(ask(shared, 'localhost:40018')).toBe(false);
+    expect(ask(shared, 'localhost:40018', { skipLocal: false })).toBe(true);
+  });
+});
+
 describe('assess', () => {
   const now = 1000 * DAY;
   const settings = P.normalizeSettings();

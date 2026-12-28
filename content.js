@@ -3244,6 +3244,13 @@
       if (settings.skipLocal && isLocalHost(hostname)) return true;
       return settings.skipSites.map(normalizeSite).some((skipped) => skipped && (skipped === site || skipped === hostname));
     }
+    function needsSiteApproval(profile, host, { skipLocal, approvedSites }) {
+      if ((profile.url || "").trim()) return false;
+      const site = normalizeSite(host);
+      if (!site) return true;
+      if (skipLocal && isLocalHost(new URL(`http://${site}`).hostname)) return false;
+      return !approvedSites.includes(site);
+    }
     function weakness(password, username) {
       const value = String(password || "");
       const lower = value.toLowerCase();
@@ -3302,6 +3309,7 @@
       normalizeSite,
       isLocalHost,
       isSkippedSite,
+      needsSiteApproval,
       weakness,
       ageDays,
       assess,

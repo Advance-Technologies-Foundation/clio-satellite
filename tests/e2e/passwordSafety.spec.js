@@ -14,12 +14,18 @@ const CHECK_LOCAL = { skipLocal: false };
 
 const storedProfiles = page => page.evaluate(() => new Promise(r => chrome.storage.sync.get({ userProfiles: [] }, d => r(d.userProfiles))));
 
-async function openLogin(page, profile) {
-  await setupChromeMock(page, { syncData: { userProfiles: [profile], passwordSafety: CHECK_LOCAL } });
+async function openLogin(page, profile, sync = {}) {
+  await setupChromeMock(page, { syncData: { userProfiles: [profile], passwordSafety: CHECK_LOCAL, ...sync } });
+  // Chrome answers later, when the profile row is already on the page; autologin depends on that order
+  await page.addInitScript(() => {
+    const get = chrome.storage.local.get;
+    chrome.storage.local.get = (keys, cb) => setTimeout(() => get(keys, cb), 0);
+  });
   await page.goto(`${BASE}/login/`);
-  for (const f of ['profiles/profileStore.js', 'login/login-events.js', 'login/login.js']) await page.addScriptTag({ content: read(f) });
-  await page.waitForSelector('.creatio-satelite-login-profiles-container');
+  // Before the scripts run: autologin submits the form at once
   await page.evaluate(() => document.querySelector('form').addEventListener('submit', e => e.preventDefault()));
+  for (const f of ['profiles/profileStore.js', 'profiles/passwordRules.js', 'login/login-events.js', 'login/login.js']) await page.addScriptTag({ content: read(f) });
+  await page.waitForSelector('.creatio-satelite-login-profiles-container');
 }
 const readMark = page => page.evaluate(() => new Promise(r => {
   const key = `passwordLogin:${location.origin}`;
@@ -103,6 +109,61 @@ test.describe('Login page remembers which profile logs in', () => {
     await select.selectOption({ index: 1 });
     await page.locator('.login-with-profile-button').click();
     await expect(page.locator('#passwordEdit-el')).toHaveValue(STRONG);
+  });
+});
+
+test.describe('Profile without a URL', () => {
+  const SHARED = { ...WEAK, url: '', autologin: true };
+  const ASK = { sharedProfileSkipLocal: false };
+  const LAST = { lastLoginProfiles: { [BASE]: { username: 'Supervisor', timestamp: 1 } } };
+  const field = page => page.locator('#passwordEdit-el');
+  const answer = (page, accept) => {
+    const messages = [];
+    page.on('dialog', d => { messages.push(d.message()); return accept ? d.accept() : d.dismiss(); });
+    return messages;
+  };
+
+  test('asks once with the site address, then logs in', async ({ page }) => {
+    const messages = answer(page, true);
+    await openLogin(page, SHARED, ASK);
+    await page.locator('.login-with-profile-button').click();
+    await expect(field(page)).toHaveValue('Supervisor');
+    await page.locator('.login-with-profile-button').click();
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('Log in to localhost:3737');
+    expect(await page.evaluate(() => new Promise(r => chrome.storage.local.get({ sharedProfileSites: [] }, d => r(d.sharedProfileSites))))).toEqual(['localhost:3737']);
+  });
+
+  test('Cancel sends nothing', async ({ page }) => {
+    answer(page, false);
+    await openLogin(page, SHARED, ASK);
+    await page.locator('.login-with-profile-button').click();
+    await expect(field(page)).toHaveValue('');
+    expect(await readMark(page)).toBeNull();
+  });
+
+  test('autologin neither asks nor logs in on a site that was not approved', async ({ page }) => {
+    const messages = answer(page, true);
+    await openLogin(page, SHARED, { ...ASK, ...LAST });
+    await page.waitForTimeout(300);
+    await expect(field(page)).toHaveValue('');
+    expect(messages).toEqual([]);
+  });
+
+  test('local sites are not asked about by default, and autologin works there', async ({ page }) => {
+    const messages = answer(page, false);
+    await openLogin(page, SHARED, LAST);
+    await expect(field(page)).toHaveValue('Supervisor');
+    expect(messages).toEqual([]);
+  });
+
+  test('the switch in Options is on by default and is saved', async ({ page }) => {
+    await setupChromeMock(page, { syncData: { userProfiles: [SHARED] } });
+    await page.goto(`${BASE}/options.html`, { waitUntil: 'domcontentloaded' });
+    const box = page.locator('#shared-skip-local');
+    await expect(box).toBeChecked();
+    await box.uncheck();
+    expect(await page.evaluate(() => new Promise(r => chrome.storage.sync.get({ sharedProfileSkipLocal: null }, d => r(d.sharedProfileSkipLocal))))).toBe(false);
   });
 });
 
