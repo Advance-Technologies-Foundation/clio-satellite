@@ -48,14 +48,16 @@
       '__csl_manage_profiles__': { text: 'Manage profiles…', action: 'openOptionsPage', icon: 'settings' },
       '__csl_environments__': { text: 'Environments…', action: 'openEnvironmentsPage', icon: 'environments' },
     };
-    let lastProfileValue = '';
+    // The option itself, not its value: two profiles may share a user name (default and site one)
+    let lastProfileOption = null;
+    const selectedProfileOption = () => profileSelect.options[profileSelect.selectedIndex] || null;
     profileSelect.addEventListener('change', () => {
       const menuItem = MENU_ACTIONS[profileSelect.value];
       if (!menuItem) {
-        lastProfileValue = profileSelect.value;
+        lastProfileOption = selectedProfileOption();
         return;
       }
-      profileSelect.value = lastProfileValue;
+      if (lastProfileOption) lastProfileOption.selected = true;
       openExtensionPage(menuItem.action);
     });
 
@@ -87,6 +89,10 @@
         const normalizedHref = normalizeUrl(window.location.href);
         return normalizedHref.startsWith(normalizedProfileUrl);
       });
+      // Profiles saved for this site go first, the closest URL match on top, so the first option (selected
+      // by default) is never the common Supervisor when the site has its own profile. The sort is stable.
+      const matchLength = profile => normalizeUrl((profile.url || '').trim()).length;
+      availableProfiles.sort((a, b) => matchLength(b) - matchLength(a));
       
       // Add default option if no profiles available for this URL
       if (availableProfiles.length === 0) {
@@ -129,7 +135,7 @@
         option.append(iconSpan, document.createTextNode(text));
       });
       profileSelect.appendChild(menuGroup);
-      lastProfileValue = profileSelect.value;
+      lastProfileOption = selectedProfileOption();
 
       // Restore last used profile for this URL
       chrome.storage.sync.get({ lastLoginProfiles: {} }, (result) => {
@@ -142,17 +148,21 @@
           autologinLog('autologin-skipped', { reason: 'no last used profile for this site', profiles: availableProfiles.length });
           return;
         }
-        profileSelect.value = lastUser;
         // The last used profile may have been deleted or no longer match this URL
-        const selectedOption = profileSelect.options[profileSelect.selectedIndex];
-        if (!selectedOption || selectedOption.value !== lastUser) {
-          profileSelect.value = lastProfileValue;
+        const lastOption = [...profileSelect.options].find(o => o.dataset.username === lastUser);
+        if (!lastOption) {
           autologinLog('autologin-skipped', { reason: 'last used profile is not in the list for this site', profiles: availableProfiles.length });
           return;
         }
-        lastProfileValue = profileSelect.value;
+        // The common profile is often "last used" only because it was preselected before the site got its own
+        if (!lastOption.dataset.url.trim() && lastProfileOption.dataset.url.trim()) {
+          autologinLog('autologin-skipped', { reason: 'last used profile is a common one, but this site has its own', profiles: availableProfiles.length });
+          return;
+        }
+        lastOption.selected = true;
+        lastProfileOption = lastOption;
 
-        if (selectedOption.dataset.autologin !== 'true') {
+        if (lastOption.dataset.autologin !== 'true') {
           autologinLog('autologin-skipped', { reason: 'autologin is off for the last used profile' });
           return;
         }
@@ -206,7 +216,7 @@
 
     // Save selected profile on login button click
     loginButton.addEventListener('click', () => {
-      const selectedUser = MENU_ACTIONS[profileSelect.value] ? lastProfileValue : profileSelect.value;
+      const selectedUser = lastProfileOption ? lastProfileOption.value : '';
       chrome.storage.sync.get({ lastLoginProfiles: {} }, (result) => {
         const map = result.lastLoginProfiles;
         // Instead of full href, use origin for storage key

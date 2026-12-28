@@ -45,10 +45,10 @@ function creatioLoginModel({ unfocusedWindow }) {
   });
 }
 
-async function openLoginPage(page, { unfocusedWindow = false, lastUser = 'Supervisor', profile = PROFILE } = {}) {
+async function openLoginPage(page, { unfocusedWindow = false, lastUser = 'Supervisor', profile = PROFILE, profiles = [profile] } = {}) {
   await setupChromeMock(page, {
     syncData: {
-      userProfiles: [profile],
+      userProfiles: profiles,
       lastLoginProfiles: lastUser ? { [BASE]: { username: lastUser, timestamp: 1 } } : {},
     },
   });
@@ -113,5 +113,66 @@ test.describe('Autologin on the Creatio login page', () => {
     await page.clock.runFor(1000); // lets the queued log writes finish
     const stuck = (await readLog(page)).filter(e => e.event === 'still-on-login-page');
     expect(stuck).toEqual([expect.objectContaining({ trigger: 'button', messages: ['Enter a value'] })]);
+  });
+});
+
+test.describe('Default profile on the Creatio login page', () => {
+  const DEFAULT = { alias: '', username: 'Supervisor', password: 'Supervisor', url: '', autologin: false };
+  const SITE = { alias: 'Site', username: 'SiteAdmin', password: 'site-pass', url: BASE, autologin: false };
+  const SITE_SECOND = { ...SITE, alias: 'Second', username: 'SiteUser', password: 'second-pass' };
+
+  const selectedText = page => page.locator('.creatio-satelite-login-profile-select')
+    .evaluate(s => s.options[s.selectedIndex].textContent);
+  // form-found and one decision are logged on every load, so the choice is final after them
+  const waitForDecision = page => expect.poll(async () => (await readLog(page)).length).toBeGreaterThanOrEqual(2);
+
+  test('a profile saved for this site wins over the default one on the first visit', async ({ page }) => {
+    await openLoginPage(page, { lastUser: null, profiles: [DEFAULT, SITE] });
+    await waitForDecision(page);
+    expect(await selectedText(page)).toBe('Site (SiteAdmin)');
+  });
+
+  test('a profile saved for this site wins when the default one was used last', async ({ page }) => {
+    await openLoginPage(page, { lastUser: 'Supervisor', profiles: [{ ...DEFAULT, autologin: true }, { ...SITE, autologin: true }] });
+    await waitForDecision(page);
+    expect(await selectedText(page)).toBe('Site (SiteAdmin)');
+    // It was not the last used profile, so nothing is submitted without a click
+    expect(await page.evaluate(() => window.__loginRequests)).toEqual([]);
+  });
+
+  test('the last used one is selected among several profiles of this site', async ({ page }) => {
+    await openLoginPage(page, { lastUser: 'SiteUser', profiles: [DEFAULT, SITE, SITE_SECOND] });
+    await waitForDecision(page);
+    expect(await selectedText(page)).toBe('Second (SiteUser)');
+  });
+
+  test('a site profile with the same user name as the default one logs in with its own password', async ({ page }) => {
+    await openLoginPage(page, { profiles: [DEFAULT, { ...SITE, username: 'Supervisor', autologin: true }] });
+    await expect.poll(() => page.evaluate(() => window.__loginRequests)).toEqual([
+      { login: 'Supervisor', password: 'site-pass' },
+    ]);
+  });
+
+  test('opening an extension page keeps the chosen one of two profiles with the same user name', async ({ page }) => {
+    await openLoginPage(page, { lastUser: null, profiles: [DEFAULT, { ...SITE, username: 'Supervisor' }] });
+    await waitForDecision(page);
+    const select = page.locator('.creatio-satelite-login-profile-select');
+    await select.selectOption({ label: 'Supervisor' });
+    await select.selectOption({ label: 'Environments…' });
+    expect(await selectedText(page)).toBe('Supervisor');
+  });
+
+  test('the closest URL match wins over a shorter one', async ({ page }) => {
+    const shorter = { ...SITE, alias: 'Other port', url: 'http://localhost:37' };
+    await openLoginPage(page, { lastUser: null, profiles: [DEFAULT, shorter, SITE_SECOND] });
+    await waitForDecision(page);
+    expect(await selectedText(page)).toBe('Second (SiteUser)');
+  });
+
+  test('without profiles for this site the last used default profile is selected', async ({ page }) => {
+    const other = { ...SITE, url: 'https://other.example.com' };
+    await openLoginPage(page, { lastUser: 'Common', profiles: [DEFAULT, { ...DEFAULT, username: 'Common' }, other] });
+    await waitForDecision(page);
+    expect(await selectedText(page)).toBe('Common');
   });
 });
